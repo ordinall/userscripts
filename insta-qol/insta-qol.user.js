@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.1.0
+// @version      1.2.0
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, and adds one-click DM message emoji reactions plus scrollable reel/post navigation inside chat popups.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -379,10 +379,55 @@
         position: fixed;
         inset: 0;
         z-index: 99990;
-        background: rgba(0, 0, 0, 0.62);
+        background: rgba(0, 0, 0, 0.72);
         pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.14s ease;
+      }
+      .insta-qol-nav-veil.is-visible {
         opacity: 1;
-        transition: opacity 0.15s ease;
+      }
+      @keyframes insta-qol-in-from-top {
+        0% {
+          opacity: 0;
+          transform: translate3d(0, -68px, 0) scale(0.965);
+        }
+        100% {
+          opacity: 1;
+          transform: translate3d(0, 0, 0) scale(1);
+        }
+      }
+      @keyframes insta-qol-in-from-bottom {
+        0% {
+          opacity: 0;
+          transform: translate3d(0, 68px, 0) scale(0.965);
+        }
+        100% {
+          opacity: 1;
+          transform: translate3d(0, 0, 0) scale(1);
+        }
+      }
+      @keyframes insta-qol-bounce-up {
+        0%, 100% { transform: translate3d(0, 0, 0); }
+        40% { transform: translate3d(0, 22px, 0); }
+      }
+      @keyframes insta-qol-bounce-down {
+        0%, 100% { transform: translate3d(0, 0, 0); }
+        40% { transform: translate3d(0, -22px, 0); }
+      }
+      .insta-qol-anim-in-older {
+        animation: insta-qol-in-from-top 0.24s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+        will-change: transform, opacity;
+      }
+      .insta-qol-anim-in-newer {
+        animation: insta-qol-in-from-bottom 0.24s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+        will-change: transform, opacity;
+      }
+      .insta-qol-anim-bounce-older {
+        animation: insta-qol-bounce-up 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
+      }
+      .insta-qol-anim-bounce-newer {
+        animation: insta-qol-bounce-down 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
       }
       .insta-qol-nav-toast {
         position: fixed;
@@ -1802,6 +1847,12 @@
     const scrollTop = scroller.scrollTop;
     for (let i = 0; i < btns.length; i++) {
       const btn = btns[i];
+      // Skip hidden/virtualized off-screen nodes (LegacyHidden/CometHidden have 0x0 rects
+      // with top === 0, which would corrupt contentY ordering!)
+      const rect = btn.getBoundingClientRect();
+      if (rect.width < 40 || rect.height < 40) continue;
+      if (btn.closest('[hidden]')) continue;
+
       const fk = getReactPropKey(btn, '__reactFiber$');
       if (!fk) continue;
       let f = btn[fk];
@@ -1825,7 +1876,7 @@
           targetId: xmaProps.targetId,
           isReel: !!xmaProps.isReel,
           ts: xmaProps.sharedInThread?.timestampMs ?? null,
-          contentY: btn.getBoundingClientRect().top + scrollTop,
+          contentY: rect.top + scrollTop,
         });
       }
     }
@@ -1897,44 +1948,126 @@
     return pred();
   }
 
+  function triggerBounceAnimation(dialog, dir) {
+    const target = dialog?.querySelector('article') || dialog;
+    if (!target) return;
+    const cls = dir === 'older' ? 'insta-qol-anim-bounce-older' : 'insta-qol-anim-bounce-newer';
+    target.classList.remove('insta-qol-anim-bounce-older', 'insta-qol-anim-bounce-newer');
+    void target.offsetWidth;
+    target.classList.add(cls);
+    setTimeout(() => target.classList.remove(cls), 300);
+  }
+
+  function animateIncomingModal(dialog, dir) {
+    const target = dialog?.querySelector('article') || dialog;
+    if (!target) return;
+    const cls = dir === 'older' ? 'insta-qol-anim-in-older' : 'insta-qol-anim-in-newer';
+    target.classList.remove('insta-qol-anim-in-older', 'insta-qol-anim-in-newer');
+    void target.offsetWidth;
+    target.classList.add(cls);
+    setTimeout(() => target.classList.remove(cls), 300);
+  }
+
+  async function openCardAndVerify(scroller, card) {
+    if (!card) return null;
+    let btn = card.btn;
+    if (!btn || !btn.isConnected || btn.getBoundingClientRect().height < 40) {
+      const fresh = collectMountedXmaCards(scroller).find(
+        (c) => (card.msgId && c.msgId === card.msgId) ||
+          (card.shortCode && c.shortCode === card.shortCode && Math.abs(c.contentY - card.contentY) < 60)
+      );
+      btn = fresh?.btn || null;
+    }
+    if (!btn || !btn.isConnected) return null;
+
+    try { btn.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
+    await new Promise((r) => setTimeout(r, 40));
+
+    // Re-resolve if scrollIntoView caused virtualizer re-render
+    if (!btn.isConnected || btn.getBoundingClientRect().height < 40) {
+      const fresh = collectMountedXmaCards(scroller).find(
+        (c) => (card.msgId && c.msgId === card.msgId) || c.shortCode === card.shortCode
+      );
+      btn = fresh?.btn || null;
+    }
+    if (!btn || !btn.isConnected) return null;
+
+    btn.click();
+    const dlg = await waitUntil(() => {
+      const d = document.querySelector('[role="dialog"]');
+      return d && d.querySelector('article') ? d : null;
+    }, 1500, 30);
+    return dlg;
+  }
+
   async function navigateChatMedia(dir) {
     const now = performance.now();
-    if (isNavigatingChatMedia || now - lastChatNavTime < 450) return;
+    if (isNavigatingChatMedia || now - lastChatNavTime < 320) return;
 
     const dialog = document.querySelector('[role="dialog"]');
     const ctx = findChatModalContext(dialog);
     if (!ctx || !ctx.scroller) return;
 
+    const { scroller, originBtn, msgId, timestampMs: currentTs, shortCode: currentShortCode, contentY } = ctx;
+    const currentRef = { originBtn, msgId, ts: currentTs, shortCode: currentShortCode, contentY };
+
+    // Fast boundary check: if scrolling DOWN (newer) while already at the very bottom
+    // of a column-reverse chat and no newer XMA card exists, bounce in place without closing!
+    const preMountedTarget = pickAdjacentCard(collectMountedXmaCards(scroller), currentRef, dir);
+    if (dir === 'newer' && !preMountedTarget && scroller.scrollTop >= -5) {
+      const bProps = findBoundaryPropsFromScroller(scroller);
+      if (!bProps?.hasMoreBelow) {
+        lastChatNavTime = now;
+        triggerBounceAnimation(dialog, dir);
+        showNavToast('Latest reel/post in this chat');
+        return;
+      }
+    }
+
     isNavigatingChatMedia = true;
     lastChatNavTime = now;
 
-    const { scroller, originBtn, msgId, timestampMs: currentTs, shortCode: currentShortCode, contentY } = ctx;
-    const currentRef = { originBtn, msgId, ts: currentTs, shortCode: currentShortCode, contentY };
     const savedScrollTop = scroller.scrollTop;
+    const outArticle = dialog.querySelector('article') || dialog;
 
-    // Show subtle transition veil so background chat doesn't flash during modal handoff
+    // 1. Slide outgoing modal smoothly in scroll direction + fade in steady dark veil
     const veil = document.createElement('div');
     veil.className = 'insta-qol-nav-veil';
     document.body.appendChild(veil);
+    requestAnimationFrame(() => veil.classList.add('is-visible'));
+
+    if (outArticle) {
+      outArticle.style.transition = 'transform 0.14s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.13s ease';
+      outArticle.style.willChange = 'transform, opacity';
+      const outY = dir === 'older' ? '68px' : '-68px';
+      outArticle.style.transform = `translate3d(0, ${outY}, 0) scale(0.965)`;
+      outArticle.style.opacity = '0';
+    }
+    await new Promise((r) => setTimeout(r, 130));
 
     try {
-      // Check if adjacent card is already mounted before closing current modal
-      let target = pickAdjacentCard(collectMountedXmaCards(scroller), currentRef, dir);
+      let target = preMountedTarget;
 
-      // Close current modal cleanly
+      // 2. Close current modal cleanly AND wait for both dialog unmount AND history popstate
+      //    to settle so a delayed popstate can never race-close the next modal!
       const closeBtn = document.querySelector('[aria-label="Close"]')?.closest?.('[role="button"], button');
       if (closeBtn) closeBtn.click();
-      await waitUntil(() => !document.querySelector('[role="dialog"]'), 500, 25);
+      await waitUntil(
+        () => !document.querySelector('[role="dialog"]') && !/^\/(?:p|reel|reels)\//.test(location.pathname),
+        450,
+        20
+      );
+      await new Promise((r) => setTimeout(r, 20));
 
-      // If target wasn't in the virtualized DOM window, scroll scroller in steps until found
-      if (!target || !target.btn.isConnected) {
+      // 3. If target wasn't in the virtualized DOM window, scroll scroller in steps until found
+      if (!target || !target.btn.isConnected || target.btn.getBoundingClientRect().height < 40) {
         let loadMoreTries = 0;
-        const stepPx = dir === 'older' ? -360 : 360;
+        const stepPx = dir === 'older' ? -340 : 340;
 
-        for (let step = 0; step < 30; step++) {
+        for (let step = 0; step < 34; step++) {
           const prevScroll = scroller.scrollTop;
           scroller.scrollTop += stepPx;
-          await new Promise((r) => setTimeout(r, 75));
+          await new Promise((r) => setTimeout(r, 70));
 
           target = pickAdjacentCard(
             collectMountedXmaCards(scroller),
@@ -1963,30 +2096,31 @@
         }
       }
 
-      if (target && target.btn.isConnected) {
-        try { target.btn.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
-        await new Promise((r) => setTimeout(r, 35));
-        target.btn.click();
-        await waitUntil(() => {
-          const d = document.querySelector('[role="dialog"]');
-          return d && d.querySelector('article video, article img');
-        }, 1600, 40);
+      // 4. Open target card and play incoming directional slide animation
+      let openedDialog = null;
+      if (target) {
+        openedDialog = await openCardAndVerify(scroller, target);
+      }
+
+      if (openedDialog) {
+        animateIncomingModal(openedDialog, dir);
       } else {
-        // Reached the end of shared reels/posts in chat — restore previous item
+        // Reached the end of shared reels/posts in chat — restore previous item cleanly
         scroller.scrollTop = savedScrollTop;
         await new Promise((r) => setTimeout(r, 90));
         const orig = collectMountedXmaCards(scroller).find(
           (c) => (msgId && c.msgId === msgId) || (currentTs != null && c.ts === currentTs) || c.shortCode === currentShortCode
         );
-        if (orig?.btn?.isConnected) {
-          orig.btn.click();
-          await waitUntil(() => !!document.querySelector('[role="dialog"] article'), 1000, 40);
+        if (orig) {
+          const restored = await openCardAndVerify(scroller, orig);
+          if (restored) triggerBounceAnimation(restored, dir);
         }
         showNavToast(dir === 'older' ? 'No older reels/posts in this chat' : 'Latest reel/post in this chat');
       }
     } finally {
-      veil.style.opacity = '0';
+      veil.classList.remove('is-visible');
       setTimeout(() => veil.remove(), 160);
+      lastChatNavTime = performance.now();
       isNavigatingChatMedia = false;
       scheduleScan();
     }
