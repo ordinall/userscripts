@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.0.0
-// @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, and restores missing music playback on photo/carousel posts opened from chat or post modals.
+// @version      1.1.0
+// @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, and adds one-click DM message emoji reactions plus scrollable reel/post navigation inside chat popups.
 // @author       ordinall
 // @match        https://www.instagram.com/*
 // @downloadURL  https://raw.githubusercontent.com/ordinall/userscripts/main/insta-qol/insta-qol.user.js
@@ -221,6 +221,190 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+      .insta-qol-chat-react {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 8px 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+        box-sizing: border-box;
+      }
+      .insta-qol-chat-react-left {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: nowrap;
+        min-width: 0;
+      }
+      .insta-qol-chat-react-label {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: rgb(168, 168, 168);
+        margin-right: 4px;
+        white-space: nowrap;
+      }
+      .insta-qol-emoji-btn {
+        width: 30px;
+        height: 30px;
+        border: 1px solid transparent;
+        border-radius: 50%;
+        background: transparent;
+        font-size: 17px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        padding: 0;
+        transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+      }
+      .insta-qol-emoji-btn:hover {
+        background: rgba(255, 255, 255, 0.12);
+        transform: scale(1.16);
+      }
+      .insta-qol-emoji-btn:active {
+        transform: scale(0.95);
+      }
+      .insta-qol-emoji-btn.is-active {
+        background: rgba(0, 149, 246, 0.22);
+        border-color: rgba(0, 149, 246, 0.78);
+      }
+      .insta-qol-emoji-more {
+        width: 28px;
+        height: 28px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.06);
+        color: rgb(220, 220, 220);
+        font-size: 16px;
+        font-weight: 500;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        padding: 0;
+        margin-left: 2px;
+        transition: background-color 0.12s ease, transform 0.12s ease;
+      }
+      .insta-qol-emoji-more:hover {
+        background: rgba(255, 255, 255, 0.16);
+        transform: scale(1.08);
+      }
+      .insta-qol-chat-react-badges {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 12px;
+        color: rgb(168, 168, 168);
+        white-space: nowrap;
+      }
+      .insta-qol-react-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        font-size: 13px;
+        line-height: 1.3;
+      }
+      .insta-qol-emoji-popover {
+        position: absolute;
+        left: 16px;
+        top: calc(100% + 6px);
+        z-index: 60;
+        width: 276px;
+        padding: 8px;
+        border-radius: 12px;
+        background: rgba(28, 28, 30, 0.96);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        display: none;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .insta-qol-emoji-popover.is-open {
+        display: flex;
+      }
+      .insta-qol-chat-nav {
+        position: fixed;
+        right: 18px;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 10050;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        pointer-events: auto;
+      }
+      .insta-qol-chat-nav-btn {
+        width: 38px;
+        height: 38px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 50%;
+        background: rgba(28, 28, 30, 0.84);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        padding: 0;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+        transition: transform 0.12s ease, background-color 0.12s ease, opacity 0.12s ease;
+      }
+      .insta-qol-chat-nav-btn:hover {
+        background: rgba(48, 48, 52, 0.96);
+        transform: scale(1.08);
+      }
+      .insta-qol-chat-nav-btn:active {
+        transform: scale(0.95);
+      }
+      .insta-qol-chat-nav-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .insta-qol-nav-veil {
+        position: fixed;
+        inset: 0;
+        z-index: 99990;
+        background: rgba(0, 0, 0, 0.62);
+        pointer-events: none;
+        opacity: 1;
+        transition: opacity 0.15s ease;
+      }
+      .insta-qol-nav-toast {
+        position: fixed;
+        left: 50%;
+        top: 22px;
+        transform: translateX(-50%);
+        z-index: 99995;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: rgba(22, 22, 24, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: #ffffff;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        font-size: 13px;
+        font-weight: 500;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.18s ease;
+      }
+      .insta-qol-nav-toast.is-visible {
+        opacity: 1;
       }
     `;
     (document.head || document.documentElement).appendChild(style);
@@ -1108,7 +1292,767 @@
   }
 
   // ============================================================================
-  // 4. Unified DOM & Navigation Observer
+  // 4. Chat Popup: One-Click DM Message Emoji Reactions & Scrollable Chat Media
+  // ============================================================================
+  const FALLBACK_QUICK_EMOJIS = ['❤️', '😂', '😮', '😢', '😡', '👍'];
+  const EXTRA_EMOJIS = [
+    '🔥', '💀', '😭', '🙏', '💯', '👀', '🤡', '🫡',
+    '🤣', '🤯', '💔', '✨', '🤝', '🎉', '🫶', '😈',
+    '🫠', '😤', '👏', '🙌', '😬', '🤨', '😍', '💩',
+  ];
+
+  const SVG_CHEVRON_UP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
+  const SVG_CHEVRON_DOWN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+
+  function getFiberName(f) {
+    if (!f || !f.type) return '';
+    if (typeof f.type === 'function') return f.type.displayName || f.type.name || '';
+    if (typeof f.type === 'object') return f.type.displayName || f.type.render?.name || '';
+    return '';
+  }
+
+  function safeRequire(name) {
+    if (typeof window.require !== 'function') return null;
+    try { return window.require(name); } catch { return null; }
+  }
+
+  function emojiToIgdCodePoints(emoji) {
+    const igdEmoji = safeRequire('IGDEmojiUtils');
+    const unicodeUtils = safeRequire('UnicodeUtils');
+    let cps;
+    if (unicodeUtils && typeof unicodeUtils.getCodePoints === 'function') {
+      cps = unicodeUtils.getCodePoints(emoji);
+    } else {
+      cps = Array.from(emoji, (ch) => ch.codePointAt(0));
+    }
+    if (igdEmoji && typeof igdEmoji.maybeConvertHeartEmojiForIGD === 'function') {
+      cps = igdEmoji.maybeConvertHeartEmojiForIGD(cps);
+    }
+    return cps;
+  }
+
+  function normalizeEmojiDisplay(emoji) {
+    if (!emoji) return '';
+    const igdEmoji = safeRequire('IGDEmojiUtils');
+    if (igdEmoji && typeof igdEmoji.maybeConvertHeartEmojiForIGDUnicode === 'function') {
+      try { return igdEmoji.maybeConvertHeartEmojiForIGDUnicode(emoji); } catch {}
+    }
+    return emoji === '❤' ? '❤️' : emoji;
+  }
+
+  function getQuickReactionEmojis() {
+    const igdEmoji = safeRequire('IGDEmojiUtils');
+    const emojiFormat = safeRequire('EmojiFormat.bs');
+    if (igdEmoji && emojiFormat && typeof igdEmoji.getDefaultReactions === 'function') {
+      try {
+        const list = igdEmoji.getDefaultReactions()
+          .map((cp) => normalizeEmojiDisplay(emojiFormat.codeArrayToUnicode(cp)))
+          .filter(Boolean);
+        if (list.length) return list.slice(0, 6);
+      } catch {}
+    }
+    return FALLBACK_QUICK_EMOJIS.slice();
+  }
+
+  function getRecentReactionEmojis() {
+    const igdEmoji = safeRequire('IGDEmojiUtils');
+    const emojiFormat = safeRequire('EmojiFormat.bs');
+    if (igdEmoji && emojiFormat && typeof igdEmoji.getRecentlyUsedEmojis === 'function') {
+      try {
+        return igdEmoji.getRecentlyUsedEmojis()
+          .map((cp) => normalizeEmojiDisplay(emojiFormat.codeArrayToUnicode(cp)))
+          .filter(Boolean);
+      } catch {}
+    }
+    return [];
+  }
+
+  function findChatModalContext(dialog) {
+    if (!dialog) return null;
+    const fk = getReactPropKey(dialog, '__reactFiber$');
+    if (!fk) return null;
+
+    let f = dialog[fk];
+    let xmaFiber = null;
+    let doubleTapFiber = null;
+    let boundaryFiber = null;
+    let originBtn = null;
+
+    for (let i = 0; i < 160 && f; i++, f = f.return) {
+      const name = getFiberName(f);
+      if (!xmaFiber && name.includes('IGDMessageListXMAPressableDesktopOffMsys')) {
+        xmaFiber = f;
+        let c = f.child;
+        while (c && c.tag !== 5) c = c.child;
+        if (c?.stateNode instanceof Element) originBtn = c.stateNode;
+      }
+      if (!doubleTapFiber && name.includes('IGDDoubleTappableMessageContainerOffMsys')) {
+        doubleTapFiber = f;
+      }
+      if (!boundaryFiber && name.includes('IGDMessageListBoundaryScrollTriggers')) {
+        boundaryFiber = f;
+        break;
+      }
+    }
+
+    if (!xmaFiber && !doubleTapFiber) return null;
+
+    // Find the scrollable chat list ancestor of originBtn
+    let scroller = null;
+    if (originBtn) {
+      let p = originBtn.parentElement;
+      while (p && p !== document.body) {
+        const cs = getComputedStyle(p);
+        if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') {
+          scroller = p;
+          break;
+        }
+        p = p.parentElement;
+      }
+    }
+
+    const xmaProps = xmaFiber?.memoizedProps || null;
+    const msgId = getMessageIdFromDoubleTapFiber(doubleTapFiber);
+    return {
+      dialog,
+      xmaFiber,
+      doubleTapFiber,
+      boundaryFiber,
+      originBtn,
+      scroller,
+      msgId,
+      shortCode: xmaProps?.shortCode || null,
+      targetId: xmaProps?.targetId || null,
+      timestampMs: xmaProps?.sharedInThread?.timestampMs ?? null,
+      contentY: (originBtn && scroller) ? (originBtn.getBoundingClientRect().top + scroller.scrollTop) : null,
+    };
+  }
+
+  function getMessageIdFromDoubleTapFiber(doubleTapFiber) {
+    if (!doubleTapFiber) return null;
+    let h = doubleTapFiber.memoizedState;
+    let guard = 0;
+    while (h && guard < 120) {
+      const d = h.memoizedState?.snapshot?.data;
+      if (d && typeof d === 'object' && typeof d.id === 'string' && 'reactions' in d) {
+        return d.id;
+      }
+      h = h.next;
+      guard++;
+    }
+    return null;
+  }
+
+  function readReactionStateFromFiber(doubleTapFiber) {
+    if (!doubleTapFiber) return null;
+
+    // Always inspect the current active fiber (in case React swapped current <-> alternate)
+    const candidates = [doubleTapFiber, doubleTapFiber.alternate].filter(Boolean);
+    let action = null;
+    let reactions = [];
+    let viewerFbid = null;
+
+    for (const fib of candidates) {
+      if (!action) {
+        const mcData = fib.updateQueue?.memoCache?.data;
+        if (Array.isArray(mcData)) {
+          for (let i = 0; i < mcData.length && !action; i++) {
+            const slot = mcData[i];
+            if (!Array.isArray(slot)) continue;
+            for (let j = 0; j < slot.length; j++) {
+              const item = slot[j];
+              if (item && typeof item === 'object' && typeof item.sendReaction === 'function' && 'canReact' in item) {
+                action = item;
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      if (!viewerFbid || reactions.length === 0) {
+        let h = fib.memoizedState;
+        let guard = 0;
+        while (h && guard < 120) {
+          const d = h.memoizedState?.snapshot?.data;
+          if (d && typeof d === 'object') {
+            if (!viewerFbid && d.viewer?.interop_messaging_user_fbid) {
+              viewerFbid = d.viewer.interop_messaging_user_fbid;
+            }
+            if (Array.isArray(d.reactions) && 'id' in d && reactions.length === 0) {
+              reactions = d.reactions;
+            }
+          }
+          h = h.next;
+          guard++;
+        }
+      }
+    }
+
+    // Parse reactions via readIGDSlideReaction
+    const readSlide = safeRequire('readIGDSlideReaction');
+    const parsedReactions = [];
+    let myReaction = null;
+
+    if (readSlide && typeof readSlide.readIGDSlideReaction === 'function') {
+      for (const r of reactions) {
+        try {
+          const info = readSlide.readIGDSlideReaction(r);
+          if (!info?.reaction) continue;
+          const norm = normalizeEmojiDisplay(info.reaction);
+          parsedReactions.push({ emoji: norm, senderFbid: info.sender_fbid });
+          if (viewerFbid && info.sender_fbid === viewerFbid) {
+            myReaction = norm;
+          }
+        } catch {}
+      }
+    }
+
+    return {
+      canReact: action ? !!action.canReact : false,
+      sendReaction: action?.sendReaction || null,
+      myReaction,
+      parsedReactions,
+    };
+  }
+
+  let activeChatModalUi = null; // { dialog, bar, nav, destroy }
+
+  function destroyChatModalUi() {
+    if (!activeChatModalUi) return;
+    try { activeChatModalUi.destroy(); } catch {}
+    activeChatModalUi = null;
+  }
+
+  function showNavToast(text) {
+    let toast = document.querySelector('.insta-qol-nav-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.className = 'insta-qol-nav-toast';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = text;
+    toast.classList.add('is-visible');
+    clearTimeout(toast.__hideTimer);
+    toast.__hideTimer = setTimeout(() => {
+      toast.classList.remove('is-visible');
+    }, 1400);
+  }
+
+  function mountChatModalUi(dialog, ctx) {
+    const article = dialog.querySelector('article');
+    if (!article) return;
+
+    // Anchor the DM reaction bar right above the post's Like/Comment/Share section
+    const likeSection = Array.from(article.querySelectorAll('section')).find(
+      (s) => s.querySelector('[aria-label="Like"], [aria-label="Unlike"]')
+    );
+    const insertParent = likeSection?.parentElement || null;
+    if (!insertParent) return;
+
+    destroyChatModalUi();
+
+    const quickEmojis = getQuickReactionEmojis();
+    const recentEmojis = getRecentReactionEmojis();
+
+    const bar = document.createElement('div');
+    bar.className = 'insta-qol-chat-react';
+    bar.setAttribute('data-insta-qol', 'chat-react');
+
+    const left = document.createElement('div');
+    left.className = 'insta-qol-chat-react-left';
+
+    const label = document.createElement('span');
+    label.className = 'insta-qol-chat-react-label';
+    label.textContent = 'Chat';
+    left.appendChild(label);
+
+    const emojiButtons = new Map();
+    let customActiveBtn = null;
+    let optimisticMyReaction = undefined; // undefined = read from fiber; string | null = optimistic override
+
+    const badges = document.createElement('div');
+    badges.className = 'insta-qol-chat-react-badges';
+
+    const popover = document.createElement('div');
+    popover.className = 'insta-qol-emoji-popover';
+
+    const refreshState = () => {
+      const freshCtx = findChatModalContext(dialog) || ctx;
+      const state = readReactionStateFromFiber(freshCtx.doubleTapFiber);
+      if (!state) return;
+
+      const activeEmoji = optimisticMyReaction !== undefined ? optimisticMyReaction : state.myReaction;
+
+      for (const [em, btn] of emojiButtons.entries()) {
+        btn.classList.toggle('is-active', activeEmoji === em);
+      }
+
+      // If user reacted with a non-quick emoji, display it as an active removable button
+      if (activeEmoji && !emojiButtons.has(activeEmoji)) {
+        if (!customActiveBtn) {
+          customActiveBtn = document.createElement('button');
+          customActiveBtn.type = 'button';
+          customActiveBtn.className = 'insta-qol-emoji-btn is-active';
+          customActiveBtn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (customActiveBtn?.dataset.emoji) triggerEmoji(customActiveBtn.dataset.emoji);
+          });
+          moreBtn.before(customActiveBtn);
+        }
+        customActiveBtn.dataset.emoji = activeEmoji;
+        customActiveBtn.textContent = activeEmoji;
+        customActiveBtn.title = `Remove ${activeEmoji} from chat message`;
+      } else if (customActiveBtn) {
+        customActiveBtn.remove();
+        customActiveBtn = null;
+      }
+
+      // Show existing reactions summary on this DM message
+      badges.replaceChildren();
+      const counts = new Map();
+      for (const r of state.parsedReactions) {
+        counts.set(r.emoji, (counts.get(r.emoji) || 0) + 1);
+      }
+      if (optimisticMyReaction !== undefined && optimisticMyReaction !== state.myReaction) {
+        if (state.myReaction) {
+          const prev = (counts.get(state.myReaction) || 1) - 1;
+          if (prev <= 0) counts.delete(state.myReaction);
+          else counts.set(state.myReaction, prev);
+        }
+        if (optimisticMyReaction) {
+          counts.set(optimisticMyReaction, (counts.get(optimisticMyReaction) || 0) + 1);
+        }
+      }
+      for (const [em, count] of counts.entries()) {
+        const pill = document.createElement('span');
+        pill.className = 'insta-qol-react-pill';
+        pill.textContent = count > 1 ? `${em} ${count}` : em;
+        badges.appendChild(pill);
+      }
+    };
+
+    const triggerEmoji = (emoji) => {
+      const freshCtx = findChatModalContext(dialog) || ctx;
+      const state = readReactionStateFromFiber(freshCtx.doubleTapFiber);
+      if (!state || !state.canReact || typeof state.sendReaction !== 'function') {
+        showNavToast('Cannot react to this chat message');
+        return;
+      }
+      const norm = normalizeEmojiDisplay(emoji);
+      const currentActive = optimisticMyReaction !== undefined ? optimisticMyReaction : state.myReaction;
+      optimisticMyReaction = currentActive === norm ? null : norm;
+
+      try {
+        const cps = emojiToIgdCodePoints(norm);
+        state.sendReaction(cps);
+      } catch (err) {
+        console.error('[Instagram QoL] Failed to send chat reaction:', err);
+        optimisticMyReaction = undefined;
+      }
+
+      popover.classList.remove('is-open');
+      refreshState();
+
+      // Clear optimistic override once Relay updates the fragment snapshot
+      setTimeout(() => {
+        optimisticMyReaction = undefined;
+        refreshState();
+      }, 450);
+    };
+
+    for (const em of quickEmojis) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'insta-qol-emoji-btn';
+      btn.textContent = em;
+      btn.title = `React ${em} to chat message`;
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        triggerEmoji(em);
+      });
+      left.appendChild(btn);
+      emojiButtons.set(em, btn);
+    }
+
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'insta-qol-emoji-more';
+    moreBtn.textContent = '+';
+    moreBtn.title = 'More reactions';
+    moreBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      popover.classList.toggle('is-open');
+    });
+    left.appendChild(moreBtn);
+
+    // Populate popover with user's recent IG emojis + curated extras (deduplicated)
+    const poolSet = new Set();
+    for (const em of [...recentEmojis, ...EXTRA_EMOJIS]) {
+      if (!em || poolSet.has(em)) continue;
+      poolSet.add(em);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'insta-qol-emoji-btn';
+      b.textContent = em;
+      b.title = `React ${em} to chat message`;
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        triggerEmoji(em);
+      });
+      popover.appendChild(b);
+      if (poolSet.size >= 28) break;
+    }
+
+    bar.append(left, badges, popover);
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) {
+      bar.addEventListener(type, stopNativePropagation);
+    }
+
+    // Close emoji popover when clicking elsewhere
+    const onDocClickClosePopover = (ev) => {
+      if (!bar.contains(ev.target)) popover.classList.remove('is-open');
+    };
+    document.addEventListener('click', onDocClickClosePopover, true);
+
+    insertParent.insertBefore(bar, likeSection);
+    refreshState();
+
+    // Floating up/down arrows on the modal backdrop for scrollable chat media
+    const nav = document.createElement('div');
+    nav.className = 'insta-qol-chat-nav';
+    nav.setAttribute('data-insta-qol', 'chat-nav');
+
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'insta-qol-chat-nav-btn';
+    upBtn.title = 'Previous (older) reel/post in chat (Scroll Up / ↑)';
+    upBtn.innerHTML = SVG_CHEVRON_UP;
+    upBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      navigateChatMedia('older');
+    });
+
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'insta-qol-chat-nav-btn';
+    downBtn.title = 'Next (newer) reel/post in chat (Scroll Down / ↓)';
+    downBtn.innerHTML = SVG_CHEVRON_DOWN;
+    downBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      navigateChatMedia('newer');
+    });
+
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick']) {
+      nav.addEventListener(type, stopNativePropagation);
+    }
+    nav.append(upBtn, downBtn);
+    document.body.appendChild(nav);
+
+    activeChatModalUi = {
+      dialog,
+      bar,
+      nav,
+      refreshState,
+      destroy: () => {
+        document.removeEventListener('click', onDocClickClosePopover, true);
+        bar.remove();
+        nav.remove();
+      },
+    };
+  }
+
+  function scanChatModalUi() {
+    const dialog = document.querySelector('[role="dialog"]');
+    if (!dialog || !dialog.isConnected) {
+      destroyChatModalUi();
+      return;
+    }
+
+    const ctx = findChatModalContext(dialog);
+    if (!ctx) {
+      if (activeChatModalUi && activeChatModalUi.dialog !== dialog) {
+        destroyChatModalUi();
+      }
+      return;
+    }
+
+    if (activeChatModalUi && activeChatModalUi.dialog === dialog && activeChatModalUi.bar.isConnected) {
+      activeChatModalUi.refreshState();
+      return;
+    }
+
+    mountChatModalUi(dialog, ctx);
+  }
+
+  // --- Scrollable Chat Media Navigation ---
+  let isNavigatingChatMedia = false;
+  let lastChatNavTime = 0;
+
+  function collectMountedXmaCards(scroller) {
+    if (!scroller) return [];
+    const cards = [];
+    const btns = scroller.querySelectorAll('div[role="button"]');
+    const scrollTop = scroller.scrollTop;
+    for (let i = 0; i < btns.length; i++) {
+      const btn = btns[i];
+      const fk = getReactPropKey(btn, '__reactFiber$');
+      if (!fk) continue;
+      let f = btn[fk];
+      let xmaProps = null;
+      let doubleTapFiber = null;
+      for (let d = 0; d < 28 && f; d++, f = f.return) {
+        const n = getFiberName(f);
+        if (!xmaProps && n.includes('IGDMessageListXMAPressableDesktopOffMsys')) {
+          xmaProps = f.memoizedProps;
+        }
+        if (!doubleTapFiber && n.includes('IGDDoubleTappableMessageContainerOffMsys')) {
+          doubleTapFiber = f;
+          break;
+        }
+      }
+      if (xmaProps?.shortCode && xmaProps?.targetId) {
+        cards.push({
+          btn,
+          msgId: getMessageIdFromDoubleTapFiber(doubleTapFiber),
+          shortCode: xmaProps.shortCode,
+          targetId: xmaProps.targetId,
+          isReel: !!xmaProps.isReel,
+          ts: xmaProps.sharedInThread?.timestampMs ?? null,
+          contentY: btn.getBoundingClientRect().top + scrollTop,
+        });
+      }
+    }
+    return cards;
+  }
+
+  function pickAdjacentCard(cards, current, dir) {
+    const filtered = cards.filter((c) => {
+      if (current.originBtn && c.btn === current.originBtn) return false;
+      if (current.msgId && c.msgId && c.msgId === current.msgId) return false;
+      if (current.contentY != null && Math.abs(c.contentY - current.contentY) < 20 && c.shortCode === current.shortCode) {
+        return false;
+      }
+      return true;
+    });
+
+    // Use scroll-invariant contentY (works uniformly for both Reels and Photo/Carousel posts)
+    if (current.contentY != null) {
+      if (dir === 'older') {
+        const older = filtered.filter((c) => c.contentY < current.contentY - 15);
+        older.sort((a, b) => b.contentY - a.contentY); // closest older above
+        if (older.length) return older[0];
+      } else {
+        const newer = filtered.filter((c) => c.contentY > current.contentY + 15);
+        newer.sort((a, b) => a.contentY - b.contentY); // closest newer below
+        if (newer.length) return newer[0];
+      }
+    }
+
+    // Fallback to timestampMs if contentY wasn't available
+    if (current.ts != null) {
+      const withTs = filtered.filter((c) => c.ts != null);
+      if (dir === 'older') {
+        const older = withTs.filter((c) => c.ts < current.ts);
+        older.sort((a, b) => b.ts - a.ts);
+        if (older.length) return older[0];
+      } else {
+        const newer = withTs.filter((c) => c.ts > current.ts);
+        newer.sort((a, b) => a.ts - b.ts);
+        if (newer.length) return newer[0];
+      }
+    }
+    return null;
+  }
+
+  function findBoundaryPropsFromScroller(scroller) {
+    if (!scroller) return null;
+    // Any mounted message button inside scroller walks up to IGDMessageListBoundaryScrollTriggers
+    const sample = scroller.querySelector('div[role="button"]') || scroller.firstElementChild;
+    if (!sample) return null;
+    const fk = getReactPropKey(sample, '__reactFiber$');
+    if (!fk) return null;
+    let f = sample[fk];
+    for (let i = 0; i < 90 && f; i++, f = f.return) {
+      if (getFiberName(f).includes('IGDMessageListBoundaryScrollTriggers')) {
+        return f.memoizedProps || null;
+      }
+    }
+    return null;
+  }
+
+  async function waitUntil(pred, timeoutMs = 1200, intervalMs = 35) {
+    const start = performance.now();
+    while (performance.now() - start < timeoutMs) {
+      const val = pred();
+      if (val) return val;
+      await new Promise((r) => setTimeout(r, intervalMs));
+    }
+    return pred();
+  }
+
+  async function navigateChatMedia(dir) {
+    const now = performance.now();
+    if (isNavigatingChatMedia || now - lastChatNavTime < 450) return;
+
+    const dialog = document.querySelector('[role="dialog"]');
+    const ctx = findChatModalContext(dialog);
+    if (!ctx || !ctx.scroller) return;
+
+    isNavigatingChatMedia = true;
+    lastChatNavTime = now;
+
+    const { scroller, originBtn, msgId, timestampMs: currentTs, shortCode: currentShortCode, contentY } = ctx;
+    const currentRef = { originBtn, msgId, ts: currentTs, shortCode: currentShortCode, contentY };
+    const savedScrollTop = scroller.scrollTop;
+
+    // Show subtle transition veil so background chat doesn't flash during modal handoff
+    const veil = document.createElement('div');
+    veil.className = 'insta-qol-nav-veil';
+    document.body.appendChild(veil);
+
+    try {
+      // Check if adjacent card is already mounted before closing current modal
+      let target = pickAdjacentCard(collectMountedXmaCards(scroller), currentRef, dir);
+
+      // Close current modal cleanly
+      const closeBtn = document.querySelector('[aria-label="Close"]')?.closest?.('[role="button"], button');
+      if (closeBtn) closeBtn.click();
+      await waitUntil(() => !document.querySelector('[role="dialog"]'), 500, 25);
+
+      // If target wasn't in the virtualized DOM window, scroll scroller in steps until found
+      if (!target || !target.btn.isConnected) {
+        let loadMoreTries = 0;
+        const stepPx = dir === 'older' ? -360 : 360;
+
+        for (let step = 0; step < 30; step++) {
+          const prevScroll = scroller.scrollTop;
+          scroller.scrollTop += stepPx;
+          await new Promise((r) => setTimeout(r, 75));
+
+          target = pickAdjacentCard(
+            collectMountedXmaCards(scroller),
+            { ...currentRef, originBtn: null },
+            dir
+          );
+          if (target) break;
+
+          // Hit boundary? Try loading older messages if scrolling up
+          if (Math.abs(scroller.scrollTop - prevScroll) < 2) {
+            const bProps = findBoundaryPropsFromScroller(scroller);
+            if (dir === 'older' && bProps?.hasMoreAbove && typeof bProps.onLoadMoreAboveExternal === 'function' && loadMoreTries < 3) {
+              loadMoreTries++;
+              try { bProps.onLoadMoreAboveExternal(); } catch {}
+              await new Promise((r) => setTimeout(r, 550));
+              target = pickAdjacentCard(
+                collectMountedXmaCards(scroller),
+                { ...currentRef, originBtn: null },
+                dir
+              );
+              if (target) break;
+            } else {
+              break;
+            }
+          }
+        }
+      }
+
+      if (target && target.btn.isConnected) {
+        try { target.btn.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
+        await new Promise((r) => setTimeout(r, 35));
+        target.btn.click();
+        await waitUntil(() => {
+          const d = document.querySelector('[role="dialog"]');
+          return d && d.querySelector('article video, article img');
+        }, 1600, 40);
+      } else {
+        // Reached the end of shared reels/posts in chat — restore previous item
+        scroller.scrollTop = savedScrollTop;
+        await new Promise((r) => setTimeout(r, 90));
+        const orig = collectMountedXmaCards(scroller).find(
+          (c) => (msgId && c.msgId === msgId) || (currentTs != null && c.ts === currentTs) || c.shortCode === currentShortCode
+        );
+        if (orig?.btn?.isConnected) {
+          orig.btn.click();
+          await waitUntil(() => !!document.querySelector('[role="dialog"] article'), 1000, 40);
+        }
+        showNavToast(dir === 'older' ? 'No older reels/posts in this chat' : 'Latest reel/post in this chat');
+      }
+    } finally {
+      veil.style.opacity = '0';
+      setTimeout(() => veil.remove(), 160);
+      isNavigatingChatMedia = false;
+      scheduleScan();
+    }
+  }
+
+  function isInsideScrollableDialogChild(target, dialog) {
+    let el = target instanceof Element ? target : null;
+    while (el && el !== dialog) {
+      if (el.classList?.contains('insta-qol-emoji-popover')) return true;
+      const cs = getComputedStyle(el);
+      if (
+        (cs.overflowY === 'auto' || cs.overflowY === 'scroll') &&
+        el.scrollHeight > el.clientHeight + 4
+      ) {
+        return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+
+  function onChatPopupWheel(ev) {
+    if (ev.ctrlKey || ev.metaKey) return;
+    if (Math.abs(ev.deltaY) < 12 || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
+
+    const dialog = document.querySelector('[role="dialog"]');
+    if (!dialog) return;
+    if (!findChatModalContext(dialog)) return;
+
+    // Never hijack scrolling inside comments or popovers
+    if (isInsideScrollableDialogChild(ev.target, dialog)) return;
+
+    ev.preventDefault();
+    ev.stopPropagation();
+
+    const dir = ev.deltaY < 0 ? 'older' : 'newer';
+    navigateChatMedia(dir);
+  }
+
+  function onChatPopupKeyNav(ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+    if (isEditableElement(document.activeElement) || isEditableElement(ev.target)) return;
+
+    const dialog = document.querySelector('[role="dialog"]');
+    if (!dialog || !findChatModalContext(dialog)) return;
+
+    ev.preventDefault();
+    ev.stopPropagation();
+    navigateChatMedia(ev.key === 'ArrowUp' ? 'older' : 'newer');
+  }
+
+  function installChatPopupEnhancements() {
+    window.addEventListener('wheel', onChatPopupWheel, { capture: true, passive: false });
+    window.addEventListener('keydown', onChatPopupKeyNav, true);
+    addCleanup(() => {
+      window.removeEventListener('wheel', onChatPopupWheel, true);
+      window.removeEventListener('keydown', onChatPopupKeyNav, true);
+      destroyChatModalUi();
+      const toast = document.querySelector('.insta-qol-nav-toast');
+      if (toast) toast.remove();
+    });
+  }
+
+  // ============================================================================
+  // 5. Unified DOM & Navigation Observer
   // ============================================================================
   let scanTimer = null;
   function scheduleScan() {
@@ -1117,6 +2061,7 @@
       scanTimer = null;
       scanVideos();
       scanPostAudio();
+      scanChatModalUi();
     }, 120);
   }
 
@@ -1160,6 +2105,7 @@
   injectStyles();
   installPortalClickFix();
   installVideoSeeking();
+  installChatPopupEnhancements();
   installObservers();
   scheduleScan();
 
