@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.9.1
+// @version      1.9.2
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, fixes DM chat sudden scroll-up jumps, snaps main reels wheel scrolling, and adds full-resolution HD profile picture viewing.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -2500,6 +2500,7 @@
 
     activeChatModalUi = {
       dialog,
+      scroller: ctx.scroller,
       bar,
       nav,
       refreshState,
@@ -2513,6 +2514,10 @@
         sideCol?.removeAttribute('data-insta-qol-side-col');
       },
     };
+    if (ctx.scroller) {
+      lastChatModalScroller = ctx.scroller;
+      syncVisibleChatRows(ctx.scroller);
+    }
     pauseBackgroundFeedVideos();
   }
 
@@ -2521,7 +2526,14 @@
     if (!dialog || !dialog.isConnected) {
       destroyChatModalUi();
       if (!isNavigatingChatMedia) {
+        releasePinnedRow();
         syncCommentsCollapseClass(false);
+        if (lastChatModalScroller) {
+          const sc = lastChatModalScroller;
+          syncVisibleChatRows(sc);
+          setTimeout(() => syncVisibleChatRows(sc), 80);
+          lastChatModalScroller = null;
+        }
       }
       return;
     }
@@ -2532,7 +2544,14 @@
         destroyChatModalUi();
       }
       if (!isNavigatingChatMedia) {
+        releasePinnedRow();
         syncCommentsCollapseClass(false);
+        if (lastChatModalScroller) {
+          const sc = lastChatModalScroller;
+          syncVisibleChatRows(sc);
+          setTimeout(() => syncVisibleChatRows(sc), 80);
+          lastChatModalScroller = null;
+        }
       }
       return;
     }
@@ -2979,7 +2998,55 @@
     return (endBp?.elements?.length || 0) > prevLen;
   }
 
+  function syncVisibleChatRows(scroller) {
+    if (!scroller || !scroller.isConnected) return 0;
+    const sr = scroller.getBoundingClientRect();
+    if (sr.height < 40) return 0;
+
+    // When a modal ([role="dialog"]) is open, Instagram's HiddenSubtreePassiveContext sets
+    // hiddenOrBackgrounded=true, causing IGDVisibilityAware's IntersectionObserver callback
+    // to drop every intersection update while we scroll the chat scroller behind the modal.
+    // Re-sync any IGDVisibilityAware row currently inside the visible viewport stuck at opacity: 0.
+    let fixed = 0;
+    const divs = scroller.querySelectorAll('div[style*="opacity: 0"]');
+    for (let i = 0; i < divs.length; i++) {
+      const d = divs[i];
+      if (d.style.opacity !== '0') continue;
+      const r = d.getBoundingClientRect();
+      if (r.height < 2 || r.bottom < sr.top - 180 || r.top > sr.bottom + 180) continue;
+
+      const fk = getReactPropKey(d, '__reactFiber$');
+      if (!fk) continue;
+      let visFib = null;
+      for (let f = d[fk]?.return, depth = 0; f && depth < 4; f = f.return, depth++) {
+        if (getFiberName(f).includes('IGDVisibilityAware')) {
+          visFib = f;
+          break;
+        }
+      }
+      if (!visFib) continue;
+
+      // IGDVisibilityAware declares exactly 3 boolean useState hooks in order:
+      // [0] isPinned, [1] isVisible, [2] isHidden
+      const boolHooks = [];
+      for (let st = visFib.memoizedState, k = 0; st && k < 12; st = st.next, k++) {
+        if (typeof st.memoizedState === 'boolean' && typeof st.queue?.dispatch === 'function') {
+          boolHooks.push(st);
+        }
+      }
+      if (boolHooks.length >= 3 && boolHooks[1].memoizedState === false) {
+        try {
+          boolHooks[1].queue.dispatch(true);
+          boolHooks[2].queue.dispatch(false);
+          fixed++;
+        } catch {}
+      }
+    }
+    return fixed;
+  }
+
   let activePinnedUnpin = null;
+  let lastChatModalScroller = null;
 
   function releasePinnedRow() {
     if (typeof activePinnedUnpin === 'function') {
@@ -4169,6 +4236,8 @@
       ghostObj?.stage?.remove();
       lastChatNavTime = performance.now();
       isNavigatingChatMedia = false;
+      syncVisibleChatRows(scroller);
+      setTimeout(() => syncVisibleChatRows(scroller), 90);
       scheduleScan();
       // Immediately advance the 2–3 ahead preload window for the newly opened popup!
       const curDlg = document.querySelector('[role="dialog"]');
