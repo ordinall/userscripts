@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.3.1
+// @version      1.3.2
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, and adds one-click DM message emoji reactions plus scrollable reel/post navigation inside chat popups.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -164,11 +164,78 @@
       .insta-qol-toast.is-visible {
         opacity: 1;
       }
-      .insta-qol-audio-btn {
+      .insta-qol-audio-ctrl {
         position: absolute;
         right: 16px;
         bottom: 16px;
         z-index: 32;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        pointer-events: auto;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .insta-qol-vol-wrap {
+        padding-bottom: 8px;
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(6px) scale(0.95);
+        transform-origin: bottom center;
+        transition: opacity 0.14s ease, transform 0.14s ease;
+      }
+      .insta-qol-audio-ctrl:hover .insta-qol-vol-wrap,
+      .insta-qol-audio-ctrl.is-dragging-vol .insta-qol-vol-wrap {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateY(0) scale(1);
+      }
+      .insta-qol-vol-pill {
+        width: 28px;
+        height: 100px;
+        border-radius: 999px;
+        background: rgba(38, 38, 38, 0.88);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        padding: 12px 0;
+        box-sizing: border-box;
+        display: flex;
+        justify-content: center;
+        cursor: pointer;
+        touch-action: none;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+      }
+      .insta-qol-vol-track {
+        position: relative;
+        width: 4px;
+        height: 100%;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.32);
+        pointer-events: none;
+      }
+      .insta-qol-vol-fill {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 0%;
+        border-radius: 999px;
+        background: #ffffff;
+        pointer-events: none;
+      }
+      .insta-qol-vol-thumb {
+        position: absolute;
+        left: 50%;
+        bottom: 0%;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #ffffff;
+        box-shadow: 0 0 5px rgba(0, 0, 0, 0.65);
+        transform: translate(-50%, 50%);
+        pointer-events: none;
+      }
+      .insta-qol-audio-btn {
         width: 28px;
         height: 28px;
         border: none;
@@ -472,6 +539,21 @@
       }
     } catch {}
     return 0.5;
+  }
+
+  function saveIgVolume(vol) {
+    if (!Number.isFinite(vol)) return;
+    const clamped = Math.min(1, Math.max(0, vol));
+    try {
+      let obj = {};
+      const raw = localStorage.getItem('ig_volume_settings');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') obj = parsed;
+      }
+      obj.volume = Number(clamped.toFixed(3));
+      localStorage.setItem('ig_volume_settings', JSON.stringify(obj));
+    } catch {}
   }
 
   function shortcodeToMediaId(code) {
@@ -1125,7 +1207,8 @@
     audio.setAttribute('data-insta-qol-audio', '1');
     audio.crossOrigin = 'anonymous';
     audio.preload = 'auto';
-    audio.volume = getSavedIgVolume();
+    let lastNonZeroVol = getSavedIgVolume();
+    audio.volume = lastNonZeroVol;
     audio.muted = false;
 
     let segStart = track.startSec || 0;
@@ -1134,10 +1217,39 @@
     let userPaused = false;
     let destroyed = false;
 
+    const ctrl = document.createElement('div');
+    ctrl.className = 'insta-qol-audio-ctrl';
+
+    const volWrap = document.createElement('div');
+    volWrap.className = 'insta-qol-vol-wrap';
+
+    const volPill = document.createElement('div');
+    volPill.className = 'insta-qol-vol-pill';
+    volPill.setAttribute('role', 'slider');
+    volPill.setAttribute('aria-label', 'Volume');
+    volPill.setAttribute('aria-orientation', 'vertical');
+    volPill.setAttribute('aria-valuemin', '0');
+    volPill.setAttribute('aria-valuemax', '100');
+
+    const volTrack = document.createElement('div');
+    volTrack.className = 'insta-qol-vol-track';
+
+    const volFill = document.createElement('div');
+    volFill.className = 'insta-qol-vol-fill';
+
+    const volThumb = document.createElement('div');
+    volThumb.className = 'insta-qol-vol-thumb';
+
+    volTrack.append(volFill, volThumb);
+    volPill.appendChild(volTrack);
+    volWrap.appendChild(volPill);
+
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'insta-qol-audio-btn';
     btn.setAttribute('aria-label', 'Toggle audio');
+
+    ctrl.append(volWrap, btn);
 
     const pill = document.createElement('button');
     pill.type = 'button';
@@ -1150,35 +1262,104 @@
     pillText.textContent = label;
     pill.appendChild(pillText);
 
-    const updateButtonIcon = () => {
-      const playingSound = !audio.paused && !audio.muted;
+    const updateAudioUi = () => {
+      const effectiveVol = (audio.muted || audio.paused) ? 0 : audio.volume;
+      const playingSound = effectiveVol > 0.001;
       btn.innerHTML = playingSound ? SVG_SPEAKER_ON : SVG_SPEAKER_OFF;
       btn.setAttribute('aria-label', playingSound ? 'Audio is playing' : 'Audio is muted');
+      const pct = `${(effectiveVol * 100).toFixed(1)}%`;
+      volFill.style.height = pct;
+      volThumb.style.bottom = pct;
+      volPill.setAttribute('aria-valuenow', String(Math.round(effectiveVol * 100)));
     };
 
-    const toggleAudio = (ev) => {
+    const setVolumeFromRatio = (ratio) => {
+      const clamped = Math.min(1, Math.max(0, ratio));
+      if (clamped <= 0.005) {
+        audio.muted = true;
+        audio.volume = 0;
+      } else {
+        lastNonZeroVol = clamped;
+        audio.muted = false;
+        audio.volume = clamped;
+        saveIgVolume(clamped);
+        if (audio.paused) {
+          userPaused = false;
+          audio.play().catch(() => {});
+        }
+      }
+      updateAudioUi();
+    };
+
+    let draggingVol = false;
+    const ratioFromVolPointer = (ev) => {
+      const r = volTrack.getBoundingClientRect();
+      if (r.height <= 0) return lastNonZeroVol;
+      return Math.min(1, Math.max(0, (r.bottom - ev.clientY) / r.height));
+    };
+
+    const onVolPointerDown = (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      draggingVol = true;
+      ctrl.classList.add('is-dragging-vol');
+      try { volPill.setPointerCapture(ev.pointerId); } catch {}
+      setVolumeFromRatio(ratioFromVolPointer(ev));
+    };
+
+    const onVolPointerMove = (ev) => {
+      if (!draggingVol) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      setVolumeFromRatio(ratioFromVolPointer(ev));
+    };
+
+    const onVolPointerEnd = (ev) => {
+      if (!draggingVol) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      draggingVol = false;
+      ctrl.classList.remove('is-dragging-vol');
+      try { volPill.releasePointerCapture(ev.pointerId); } catch {}
+    };
+
+    const onVolWheel = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const base = (audio.muted || audio.paused) ? 0 : audio.volume;
+      const step = ev.deltaY < 0 ? 0.06 : -0.06;
+      setVolumeFromRatio(base + step);
+    };
+
+    volPill.addEventListener('pointerdown', onVolPointerDown);
+    volPill.addEventListener('pointermove', onVolPointerMove);
+    volPill.addEventListener('pointerup', onVolPointerEnd);
+    volPill.addEventListener('pointercancel', onVolPointerEnd);
+    ctrl.addEventListener('wheel', onVolWheel, { passive: false });
+
+    const toggleMute = (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
       if (audio.paused) {
         userPaused = false;
         audio.muted = false;
-        audio.volume = getSavedIgVolume();
-        audio.play().then(updateButtonIcon).catch(updateButtonIcon);
-      } else if (audio.muted) {
+        audio.volume = lastNonZeroVol > 0.01 ? lastNonZeroVol : getSavedIgVolume();
+        audio.play().then(updateAudioUi).catch(updateAudioUi);
+      } else if (audio.muted || audio.volume <= 0.005) {
         audio.muted = false;
-        audio.volume = getSavedIgVolume();
-        updateButtonIcon();
+        audio.volume = lastNonZeroVol > 0.01 ? lastNonZeroVol : getSavedIgVolume();
+        updateAudioUi();
       } else {
-        userPaused = true;
-        audio.pause();
-        updateButtonIcon();
+        audio.muted = true;
+        updateAudioUi();
       }
     };
 
-    btn.addEventListener('click', toggleAudio);
-    pill.addEventListener('click', toggleAudio);
-    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick']) {
-      btn.addEventListener(type, stopNativePropagation);
+    btn.addEventListener('click', toggleMute);
+    pill.addEventListener('click', toggleMute);
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) {
+      ctrl.addEventListener(type, stopNativePropagation);
       pill.addEventListener(type, stopNativePropagation);
     }
 
@@ -1197,7 +1378,7 @@
       onScrubEnd: () => {
         if (wasPlayingBeforeDrag && !userPaused) {
           wasPlayingBeforeDrag = false;
-          audio.play().then(updateButtonIcon).catch(updateButtonIcon);
+          audio.play().then(updateAudioUi).catch(updateAudioUi);
         }
       },
     });
@@ -1212,8 +1393,8 @@
         }
       }
       if (!userPaused) {
-        audio.play().then(updateButtonIcon).catch(() => {
-          updateButtonIcon();
+        audio.play().then(updateAudioUi).catch(() => {
+          updateAudioUi();
         });
       }
       seekUi.render();
@@ -1236,12 +1417,12 @@
     audio.addEventListener('loadedmetadata', onLoadedMetadata);
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('ended', onEnded);
-    audio.addEventListener('play', updateButtonIcon);
-    audio.addEventListener('pause', updateButtonIcon);
-    audio.addEventListener('volumechange', updateButtonIcon);
+    audio.addEventListener('play', updateAudioUi);
+    audio.addEventListener('pause', updateAudioUi);
+    audio.addEventListener('volumechange', updateAudioUi);
 
-    updateButtonIcon();
-    host.append(audio, pill, btn, seekUi.bar);
+    updateAudioUi();
+    host.append(audio, pill, ctrl, seekUi.bar);
     audio.src = track.url;
 
     const destroy = () => {
@@ -1249,9 +1430,9 @@
       audio.removeEventListener('loadedmetadata', onLoadedMetadata);
       audio.removeEventListener('timeupdate', onTimeUpdate);
       audio.removeEventListener('ended', onEnded);
-      audio.removeEventListener('play', updateButtonIcon);
-      audio.removeEventListener('pause', updateButtonIcon);
-      audio.removeEventListener('volumechange', updateButtonIcon);
+      audio.removeEventListener('play', updateAudioUi);
+      audio.removeEventListener('pause', updateAudioUi);
+      audio.removeEventListener('volumechange', updateAudioUi);
       try {
         audio.pause();
         audio.removeAttribute('src');
@@ -1259,7 +1440,7 @@
       } catch {}
       audio.remove();
       pill.remove();
-      btn.remove();
+      ctrl.remove();
       seekUi.destroy();
     };
 
@@ -2348,7 +2529,9 @@
   function isInsideScrollableDialogChild(target, dialog) {
     let el = target instanceof Element ? target : null;
     while (el && el !== dialog) {
-      if (el.classList?.contains('insta-qol-emoji-popover')) return true;
+      if (el.classList?.contains('insta-qol-emoji-popover') || el.classList?.contains('insta-qol-audio-ctrl')) {
+        return true;
+      }
       const cs = getComputedStyle(el);
       if (
         (cs.overflowY === 'auto' || cs.overflowY === 'scroll') &&
