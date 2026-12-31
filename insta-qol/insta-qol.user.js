@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.9.2
+// @version      1.14.2
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, fixes DM chat sudden scroll-up jumps, snaps main reels wheel scrolling, and adds full-resolution HD profile picture viewing.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -405,42 +405,203 @@
       }
       .insta-qol-chat-nav {
         position: fixed;
-        right: 18px;
+        right: 10px;
         top: 50%;
         transform: translateY(-50%);
-        z-index: 10050;
+        z-index: 15;
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        align-items: center;
+        gap: 5px;
+        width: 112px;
+        max-height: 82vh;
+        padding: 6px 4px;
+        border-radius: 13px;
+        background: #0c1014;
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+        box-sizing: border-box;
         pointer-events: auto;
+        user-select: none;
+        -webkit-user-select: none;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      }
+      @media (max-width: 1380px) {
+        .insta-qol-chat-nav { width: 92px; right: 6px; }
+        .insta-qol-mc-inner { width: 360px !important; zoom: 0.23 !important; }
+        html.insta-qol-live-preview-open [data-insta-qol-live-chat="1"] { right: 126px !important; width: 360px !important; min-width: 360px !important; max-width: 360px !important; }
       }
       .insta-qol-chat-nav-btn {
-        width: 38px;
-        height: 38px;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        border-radius: 50%;
-        background: rgba(28, 28, 30, 0.84);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
+        width: 32px;
+        height: 20px;
+        flex-shrink: 0;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 7px;
+        background: rgba(34, 34, 38, 0.84);
         color: #ffffff;
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
         padding: 0;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
         transition: transform 0.12s ease, background-color 0.12s ease, opacity 0.12s ease;
       }
       .insta-qol-chat-nav-btn:hover {
-        background: rgba(48, 48, 52, 0.96);
-        transform: scale(1.08);
+        background: rgba(58, 58, 66, 0.96);
+        transform: scale(1.06);
       }
       .insta-qol-chat-nav-btn:active {
-        transform: scale(0.95);
+        transform: scale(0.94);
       }
       .insta-qol-chat-nav-btn:disabled {
-        opacity: 0.4;
+        opacity: 0.35;
         cursor: default;
+      }
+      .insta-qol-minimap-loader {
+        width: 100%;
+        padding: 6px 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .insta-qol-minimap-spinner {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 1.5px solid rgba(255, 255, 255, 0.18);
+        border-top-color: rgba(255, 255, 255, 0.85);
+        animation: insta-qol-spin 0.7s linear infinite;
+      }
+      .insta-qol-minimap-track {
+        width: 100%;
+        flex: 1 1 auto;
+        min-height: 60px;
+        max-height: calc(82vh - 60px);
+        overflow-y: auto;
+        overflow-x: hidden;
+        scrollbar-width: none;
+        box-sizing: border-box;
+        mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+      }
+      .insta-qol-minimap-track::-webkit-scrollbar {
+        display: none;
+      }
+      .insta-qol-mc-inner {
+        width: 416px;
+        zoom: 0.25;
+        display: flex;
+        flex-direction: column;
+        padding: 8px 0;
+        box-sizing: border-box;
+      }
+      .insta-qol-mc-slot {
+        position: relative;
+        width: 100%;
+        border-radius: 14px;
+        box-sizing: border-box;
+        transition: background-color 0.12s ease, box-shadow 0.12s ease;
+      }
+      .insta-qol-mc-slot.is-media {
+        cursor: pointer;
+      }
+      .insta-qol-mc-slot.is-media:hover {
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .insta-qol-mc-slot.is-active {
+        background: rgba(255, 255, 255, 0.16);
+        box-shadow: inset 8px 0 0 #ffffff;
+      }
+      .insta-qol-mc-slot.is-active.is-out {
+        box-shadow: inset -8px 0 0 #4cb5ff;
+      }
+      .insta-qol-mc-clone,
+      .insta-qol-mc-clone * {
+        pointer-events: none !important;
+      }
+      .insta-qol-mc-placeholder {
+        width: 100%;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0.18;
+      }
+      .insta-qol-mc-placeholder::after {
+        content: "";
+        width: 60%;
+        height: 28px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.25);
+      }
+      /* Live native Instagram chat elevated cleanly as the zoomed hover preview (no scrollbar, 100% native UI) */
+      html.insta-qol-live-preview-open [data-insta-qol-live-ancestor="1"] {
+        z-index: auto !important;
+      }
+      html.insta-qol-live-preview-open [data-insta-qol-live-fixed-anc="1"] {
+        position: absolute !important;
+        z-index: auto !important;
+      }
+      html.insta-qol-live-preview-open [data-insta-qol-live-chat="1"] {
+        position: fixed !important;
+        right: 156px !important;
+        left: auto !important;
+        top: 50% !important;
+        bottom: auto !important;
+        transform: translateY(-50%) !important;
+        width: 416px !important;
+        min-width: 416px !important;
+        max-width: 416px !important;
+        height: 78vh !important;
+        max-height: 78vh !important;
+        z-index: 16 !important;
+        border-radius: 16px !important;
+        background: #0c1014 !important;
+        border: 1px solid rgba(120, 200, 255, 0.28) !important;
+        box-shadow: 0 16px 48px rgba(0, 0, 0, 0.78) !important;
+        overflow: hidden !important;
+        pointer-events: auto !important;
+      }
+      html.insta-qol-live-preview-open [data-insta-qol-live-scroller="1"] {
+        scrollbar-width: none !important;
+      }
+      html.insta-qol-live-preview-open [data-insta-qol-live-scroller="1"]::-webkit-scrollbar {
+        display: none !important;
+      }
+      /* Keep native Instagram emoji pickers / menus / tooltips triggered from the live chat above it */
+      html.insta-qol-live-preview-open div:has(> [role="menu"]),
+      html.insta-qol-live-preview-open div:has(> [role="listbox"]),
+      html.insta-qol-live-preview-open div:has(> [role="dialog"]:not(:has(article))) {
+        z-index: 40 !important;
+      }
+      /* Invisible hover bridge spanning the gap between the live chat and the minimap */
+      .insta-qol-mc-bridge {
+        position: fixed;
+        z-index: 14;
+        display: none;
+        pointer-events: auto;
+      }
+      /* IntelliJ-style diff viewport lens & curved Bezier connector ribbon */
+      .insta-qol-mm-lens {
+        position: fixed;
+        z-index: 16;
+        pointer-events: none;
+        display: none;
+        background: rgba(76, 181, 255, 0.14);
+        border-top: 1.5px solid rgba(120, 200, 255, 0.72);
+        border-bottom: 1.5px solid rgba(120, 200, 255, 0.72);
+        border-left: 1.5px solid rgba(120, 200, 255, 0.52);
+        border-right: 1.5px solid rgba(120, 200, 255, 0.32);
+        border-radius: 3px;
+        box-sizing: border-box;
+      }
+      .insta-qol-mm-connector {
+        position: fixed;
+        z-index: 16;
+        pointer-events: none;
+        display: none;
+        overflow: visible;
       }
       .insta-qol-steady-backdrop {
         position: fixed;
@@ -1268,6 +1429,12 @@
   function onKeyboardSeek(ev) {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (isEditableElement(document.activeElement) || isEditableElement(ev.target)) return;
+    if (
+      (ev.target instanceof Element && ev.target.closest('[data-insta-qol-live-chat="1"]')) ||
+      (chatMinimapShell?.liveChatBox && chatMinimapShell.liveChatBox.contains(document.activeElement))
+    ) {
+      return;
+    }
 
     const key = ev.key;
     let delta = null;
@@ -2138,7 +2305,1057 @@
     };
   }
 
-  let activeChatModalUi = null; // { dialog, bar, nav, destroy }
+  let activeChatModalUi = null; // { dialog, scroller, bar, refreshState, destroy }
+  let chatMinimapShell = null; // Persistent 1:1 scaled mini-chat mirror across reel transitions
+  let lastChatXmaClickTs = 0;
+
+  function findChatRowListContainer(scroller, fallbackBoundaryFiber) {
+    if (!scroller) return null;
+    const isRowEl = (el) => {
+      if (!el) return false;
+      const fk = getReactPropKey(el, '__reactFiber$');
+      if (!fk) return false;
+      for (let f = el[fk], d = 0; d < 4 && f; d++, f = f.return) {
+        if (getFiberName(f).includes('IGDMessageListRowOffMsys')) return true;
+      }
+      return false;
+    };
+    const divs = scroller.querySelectorAll('div');
+    for (let i = 0; i < divs.length; i++) {
+      const d = divs[i];
+      if (d.children.length < 2) continue;
+      for (let c = 0; c < Math.min(6, d.children.length); c++) {
+        if (isRowEl(d.children[c])) return d;
+      }
+    }
+    if (fallbackBoundaryFiber) {
+      for (let f = fallbackBoundaryFiber.child, d = 0; d < 25 && f; d++, f = f.child) {
+        if (f.stateNode instanceof Element && f.stateNode.children.length >= 2) {
+          if (isRowEl(f.stateNode.children[0]) || isRowEl(f.stateNode.children[1])) {
+            return f.stateNode;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function getRowMessageMeta(rowEl) {
+    const fk = getReactPropKey(rowEl, '__reactFiber$');
+    if (!fk) return null;
+    for (let f = rowEl[fk], d = 0; d < 4 && f; d++, f = f.return) {
+      if (getFiberName(f).includes('IGDMessageListRowOffMsys')) {
+        const refId = f.memoizedProps?.currentMessageRef?.__id || null;
+        if (!refId) return null;
+        return { refId, msgId: refId.replace(/^SlideMessage:/, '') };
+      }
+    }
+    return null;
+  }
+
+  function isRowDehydrated(rowEl) {
+    const vis = rowEl.querySelector('div[style*="opacity"]');
+    return !!(vis && vis.style.opacity === '0');
+  }
+
+  function hydrateVisibilityAwareRow(rowEl) {
+    if (!rowEl || !rowEl.isConnected) return false;
+    const visDiv = rowEl.querySelector('div[style*="opacity: 0"]') || rowEl.querySelector('div[style*="opacity"]');
+    if (!visDiv) return false;
+    const fk = getReactPropKey(visDiv, '__reactFiber$');
+    if (!fk) return false;
+    let visFib = null;
+    for (let f = visDiv[fk]?.return, d = 0; f && d < 4; f = f.return, d++) {
+      if (getFiberName(f).includes('IGDVisibilityAware')) {
+        visFib = f;
+        break;
+      }
+    }
+    if (!visFib) return false;
+    const boolHooks = [];
+    for (let st = visFib.memoizedState, k = 0; st && k < 12; st = st.next, k++) {
+      if (typeof st.memoizedState === 'boolean' && typeof st.queue?.dispatch === 'function') {
+        boolHooks.push(st);
+      }
+    }
+    if (boolHooks.length >= 3 && boolHooks[1].memoizedState === false) {
+      try {
+        boolHooks[1].queue.dispatch(true);
+        boolHooks[2].queue.dispatch(false);
+        return true;
+      } catch {}
+    }
+    return false;
+  }
+
+  function findLiveChatContainer(scroller) {
+    if (!scroller || !scroller.isConnected) return null;
+    // 1. Find smallest ancestor containing both the scroller and the message composer
+    let box = scroller;
+    while (box && box !== document.body) {
+      if (box.querySelector('[role="textbox"], [contenteditable="true"]')) break;
+      box = box.parentElement;
+    }
+    if (!box || box === document.body) box = scroller;
+
+    // 2. If inside a floating mini-chat (fixed card <= 520px wide), lift the whole mini-chat card
+    let el = box;
+    for (let i = 0; i < 6 && el && el !== document.body; i++, el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      if (cs.position === 'fixed' && r.width >= 260 && r.width <= 540 && r.height >= 260) {
+        return el;
+      }
+    }
+
+    // 3. On full-screen /direct/t/..., step up at most 2 levels to include the thread header
+    //    WITHOUT grabbing the left inbox sidebar (which contains the thread list links!)
+    let best = box;
+    for (let i = 0; i < 3 && best.parentElement && best.parentElement !== document.body; i++) {
+      const par = best.parentElement;
+      const pr = par.getBoundingClientRect();
+      const br = best.getBoundingClientRect();
+      // Only step up if width stays essentially the same (meaning we didn't absorb the left inbox sidebar!)
+      if (Math.abs(pr.width - br.width) <= 24 && pr.height <= window.innerHeight + 10) {
+        best = par;
+      } else {
+        break;
+      }
+    }
+    return best;
+  }
+
+  const patchedDropzoneFibers = new Set(); // { f, orig }
+
+  // Instagram's IGDThreadDetailMainView passes `isDisabled: S || reply != null` to
+  // IGDFileDropzoneOffMsys, which swaps its returned root element type between `<y>` and `"div"`.
+  // That causes React to unmount & remount the entire message list (destroying the open reel
+  // modal and live chat preview!) whenever the user clicks Reply, cancels Reply, or sends a reply.
+  // Locking `isDisabled` to preserve the currently mounted child type while a chat modal is open
+  // keeps the entire chat tree, open reel modal, and live preview 100% intact across replies/sends!
+  function patchDropzoneForLiveReply(scroller) {
+    if (!scroller || !scroller.isConnected) return;
+    const fk = getReactPropKey(scroller, '__reactFiber$');
+    if (!fk) return;
+    for (let f = scroller[fk], d = 0; f && d < 80; f = f.return, d++) {
+      const nm = getFiberName(f);
+      if (!nm.includes('IGDFileDropzoneOffMsys')) continue;
+      const orig = f.elementType || f.type;
+      if (typeof orig !== 'function') break;
+      if (f.type && f.type.__instaQolDropzonePatched) {
+        if (f.alternate && f.alternate.type !== f.type) {
+          f.alternate.type = f.type;
+        }
+        break;
+      }
+      let lockedDisabled = f.child ? (f.child.tag === 5) : Boolean(f.memoizedProps?.isDisabled);
+      const wrapped = function IGDFileDropzoneOffMsysPatched(props) {
+        const keepMounted = !!(
+          isNavigatingChatMedia ||
+          (activeChatModalUi && activeChatModalUi.dialog?.isConnected) ||
+          document.querySelector('[role="dialog"]')
+        );
+        if (keepMounted && props && Boolean(props.isDisabled) !== lockedDisabled) {
+          return orig({ ...props, isDisabled: lockedDisabled });
+        }
+        if (!keepMounted && props) {
+          lockedDisabled = Boolean(props.isDisabled);
+        }
+        return orig(props);
+      };
+      wrapped.__instaQolDropzonePatched = true;
+      wrapped.__instaQolOrig = orig;
+      try {
+        Object.defineProperty(wrapped, 'name', { value: orig.name || 'IGDFileDropzoneOffMsys' });
+      } catch {}
+      if (orig.displayName) wrapped.displayName = orig.displayName;
+
+      f.type = wrapped;
+      if (f.alternate) f.alternate.type = wrapped;
+      patchedDropzoneFibers.add({ f, orig });
+      break;
+    }
+  }
+
+  function restorePatchedDropzones() {
+    for (const entry of patchedDropzoneFibers) {
+      try {
+        if (entry.f) {
+          entry.f.type = entry.orig;
+          if (entry.f.alternate) entry.f.alternate.type = entry.orig;
+        }
+      } catch {}
+    }
+    patchedDropzoneFibers.clear();
+  }
+
+  function clearLiveChatTags() {
+    document.documentElement.classList.remove('insta-qol-live-preview-open');
+    document.querySelectorAll('[data-insta-qol-live-chat="1"]').forEach((el) => el.removeAttribute('data-insta-qol-live-chat'));
+    document.querySelectorAll('[data-insta-qol-live-scroller="1"]').forEach((el) => el.removeAttribute('data-insta-qol-live-scroller'));
+    document.querySelectorAll('[data-insta-qol-live-ancestor="1"]').forEach((el) => el.removeAttribute('data-insta-qol-live-ancestor'));
+    document.querySelectorAll('[data-insta-qol-live-fixed-anc="1"]').forEach((el) => el.removeAttribute('data-insta-qol-live-fixed-anc'));
+  }
+
+  function cloneRowForMinimap(realRow) {
+    const clone = realRow.cloneNode(true);
+    clone.classList.add('insta-qol-mc-clone');
+    clone.removeAttribute('id');
+    clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+    clone.querySelectorAll('audio').forEach((el) => el.remove());
+    clone.querySelectorAll('svg[aria-label="React"], svg[aria-label="Reply"], svg[aria-label="More"]').forEach((svg) => {
+      const btn = svg.closest('[role="button"], button');
+      if (btn) btn.remove();
+    });
+    clone.querySelectorAll('video').forEach((v) => {
+      if (v.poster) {
+        const img = document.createElement('img');
+        img.src = v.poster;
+        img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+        v.replaceWith(img);
+      } else {
+        v.remove();
+      }
+    });
+    clone.querySelectorAll('div[style*="opacity: 0"]').forEach((d) => {
+      if (d.innerHTML.length > 0) d.style.opacity = '1';
+    });
+    return clone;
+  }
+
+  function destroyChatMinimap() {
+    if (!chatMinimapShell) return;
+    try {
+      clearTimeout(chatMinimapShell.popupHideTimer);
+      chatMinimapShell.detachLiveChat?.();
+      chatMinimapShell.io?.disconnect();
+      chatMinimapShell.nav.remove();
+      chatMinimapShell.bridge.remove();
+      chatMinimapShell.lens.remove();
+      chatMinimapShell.connector.remove();
+      clearLiveChatTags();
+    } catch {}
+    chatMinimapShell = null;
+  }
+
+  function ensureChatMinimap() {
+    if (chatMinimapShell && chatMinimapShell.nav.isConnected) return chatMinimapShell;
+    destroyChatMinimap();
+
+    const nav = document.createElement('div');
+    nav.className = 'insta-qol-chat-nav';
+    nav.setAttribute('data-insta-qol', 'chat-nav');
+
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'insta-qol-chat-nav-btn';
+    upBtn.title = 'Previous (older) reel/post in chat (Scroll Up / ↑)';
+    upBtn.innerHTML = SVG_CHEVRON_UP;
+    upBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      navigateChatMedia('older');
+    });
+
+    const track = document.createElement('div');
+    track.className = 'insta-qol-minimap-track';
+
+    const inner = document.createElement('div');
+    inner.className = 'insta-qol-mc-inner';
+    track.appendChild(inner);
+
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'insta-qol-chat-nav-btn';
+    downBtn.title = 'Next (newer) reel/post in chat (Scroll Down / ↓)';
+    downBtn.innerHTML = SVG_CHEVRON_DOWN;
+    downBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      navigateChatMedia('newer');
+    });
+
+    // Transparent hover bridge across the curved ribbon gap between live chat and minimap
+    const bridge = document.createElement('div');
+    bridge.className = 'insta-qol-mc-bridge';
+    bridge.setAttribute('data-insta-qol', 'minimap-bridge');
+
+    // IntelliJ-style diff viewport lens & curved Bezier connector ribbon
+    const lens = document.createElement('div');
+    lens.className = 'insta-qol-mm-lens';
+    lens.setAttribute('data-insta-qol', 'minimap-lens');
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const connector = document.createElementNS(svgNS, 'svg');
+    connector.setAttribute('class', 'insta-qol-mm-connector');
+    connector.setAttribute('data-insta-qol', 'minimap-connector');
+    const ribbonFill = document.createElementNS(svgNS, 'path');
+    ribbonFill.setAttribute('fill', 'rgba(76, 181, 255, 0.13)');
+    const ribbonTop = document.createElementNS(svgNS, 'path');
+    ribbonTop.setAttribute('fill', 'none');
+    ribbonTop.setAttribute('stroke', 'rgba(120, 200, 255, 0.56)');
+    ribbonTop.setAttribute('stroke-width', '1.25');
+    const ribbonBot = document.createElementNS(svgNS, 'path');
+    ribbonBot.setAttribute('fill', 'none');
+    ribbonBot.setAttribute('stroke', 'rgba(120, 200, 255, 0.56)');
+    ribbonBot.setAttribute('stroke-width', '1.25');
+    connector.append(ribbonFill, ribbonTop, ribbonBot);
+
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick']) {
+      nav.addEventListener(type, stopNativePropagation);
+    }
+    nav.append(upBtn, track, downBtn);
+    document.body.append(nav, bridge, lens, connector);
+
+    const shell = {
+      nav,
+      track,
+      inner,
+      bridge,
+      lens,
+      connector,
+      io: null,
+      scrollerRef: null,
+      liveChatBox: null,
+      liveScroller: null,
+      hasMoreAbove: false,
+      isLoadingMore: false,
+      popupOpen: false,
+      pointerInLiveChat: false,
+      pointerInMinimap: false,
+      pointerInBridge: false,
+      popupHideTimer: null,
+      lastDialog: null,
+      lastCtx: null,
+      slotsByMsgId: new Map(), // msgId -> { slotEl, realRow, hydrated, relayItem, mediaIdx, shortCode }
+      mediaEntries: [],
+      activeMediaIdx: -1,
+      pendingScrollRaf: null,
+      detachLiveChat: null,
+      attachLiveChat: null,
+      closeLivePreview: null,
+      updateConnector: null,
+    };
+
+    const hideConnector = () => {
+      lens.style.display = 'none';
+      connector.style.display = 'none';
+      bridge.style.display = 'none';
+    };
+
+    const isNativeSubPopupOpen = () => {
+      // Keep live chat open while user is using Instagram's native emoji picker, More menu,
+      // or actively composing a reply / non-empty message draft!
+      // Once a reply is sent (textbox empty & no reply banner), moving the cursor away closes
+      // the live preview smoothly instead of leaving it stuck open.
+      if (shell.liveChatBox && shell.liveChatBox.contains(document.activeElement) && isEditableElement(document.activeElement)) {
+        const tbText = (document.activeElement.textContent || '').replace(/\u200B/g, '').trim();
+        const hasReplyBar = !!(shell.liveChatBox.innerText && shell.liveChatBox.innerText.includes('Replying to'));
+        if (tbText.length > 0 || hasReplyBar) return true;
+      }
+      if (document.querySelector('[role="menu"], [role="listbox"]')) return true;
+      const dlgs = document.querySelectorAll('[role="dialog"]');
+      if (dlgs.length > 1) return true;
+      return false;
+    };
+
+    const closeLivePreview = () => {
+      clearTimeout(shell.popupHideTimer);
+      shell.popupOpen = false;
+      shell.pointerInLiveChat = false;
+      shell.pointerInBridge = false;
+      if (shell.liveChatBox && shell.liveChatBox.contains(document.activeElement) && document.activeElement instanceof HTMLElement) {
+        try { document.activeElement.blur(); } catch {}
+      }
+      document.documentElement.classList.remove('insta-qol-live-preview-open');
+      hideConnector();
+    };
+    shell.closeLivePreview = closeLivePreview;
+
+    const updateConnector = () => {
+      if (!shell.popupOpen || !shell.liveChatBox?.isConnected || !shell.liveScroller?.isConnected || !track.isConnected) {
+        hideConnector();
+        return;
+      }
+      const pRect = shell.liveChatBox.getBoundingClientRect();
+      const sRect = shell.liveScroller.getBoundingClientRect();
+      const trRect = track.getBoundingClientRect();
+      const navRect = nav.getBoundingClientRect();
+      if (pRect.width < 20 || trRect.height < 20) {
+        hideConnector();
+        return;
+      }
+
+      // Position invisible hover bridge spanning the gap between live chat & minimap
+      const gapLeft = pRect.right - 2;
+      const gapRight = navRect.left + 2;
+      bridge.style.display = 'block';
+      bridge.style.left = `${gapLeft}px`;
+      bridge.style.top = `${Math.min(pRect.top, navRect.top)}px`;
+      bridge.style.width = `${Math.max(8, gapRight - gapLeft)}px`;
+      bridge.style.height = `${Math.max(pRect.bottom, navRect.bottom) - Math.min(pRect.top, navRect.top)}px`;
+
+      // Compute exact vertical slice on the minimap corresponding to the messages currently visible in the REAL scroller
+      let lTop = null;
+      let lBot = null;
+      let firstVis = null;
+      let lastVis = null;
+      const children = inner.children;
+      for (let i = 0; i < children.length; i++) {
+        const mid = children[i].getAttribute('data-mc-mid');
+        const info = mid ? shell.slotsByMsgId.get(mid) : null;
+        if (!info?.realRow?.isConnected || !info.slotEl?.isConnected) continue;
+        const rr = info.realRow.getBoundingClientRect();
+        if (rr.height < 2) continue;
+        if (rr.bottom > sRect.top + 1 && rr.top < sRect.bottom - 1) {
+          if (!firstVis) firstVis = { info, rr };
+          lastVis = { info, rr };
+        } else if (firstVis && rr.top >= sRect.bottom) {
+          break;
+        }
+      }
+
+      if (firstVis && lastVis) {
+        const mr1 = firstVis.info.slotEl.getBoundingClientRect();
+        const mr2 = lastVis.info.slotEl.getBoundingClientRect();
+        const topClipRatio = Math.max(0, Math.min(1, (sRect.top - firstVis.rr.top) / Math.max(1, firstVis.rr.height)));
+        const botClipRatio = Math.max(0, Math.min(1, (sRect.bottom - lastVis.rr.top) / Math.max(1, lastVis.rr.height)));
+        lTop = mr1.top + mr1.height * topClipRatio;
+        lBot = mr2.top + mr2.height * botClipRatio;
+      }
+
+      if (lTop == null || lBot == null || lBot <= lTop) {
+        const sc = shell.liveScroller;
+        const maxST = Math.max(1, sc.scrollHeight - sc.clientHeight);
+        // column-reverse: scrollTop === 0 is bottom (newest), -maxST is top (oldest)
+        const fracFromTop = Math.max(0, Math.min(1, 1 + sc.scrollTop / maxST));
+        const ratio = sc.scrollHeight > 0 ? sc.clientHeight / sc.scrollHeight : 0.2;
+        const lh = Math.max(18, Math.min(trRect.height, trRect.height * ratio));
+        lTop = trRect.top + fracFromTop * (trRect.height - lh);
+        lBot = lTop + lh;
+      }
+
+      lTop = Math.max(trRect.top, Math.min(trRect.bottom - 10, lTop));
+      lBot = Math.max(lTop + 10, Math.min(trRect.bottom, lBot));
+
+      lens.style.display = 'block';
+      lens.style.left = `${navRect.left + 3}px`;
+      lens.style.width = `${Math.max(20, navRect.width - 6)}px`;
+      lens.style.top = `${lTop}px`;
+      lens.style.height = `${lBot - lTop}px`;
+
+      // Draw IntelliJ-style smooth curved Bezier ribbon connecting live chat right edge -> minimap lens left edge
+      const x1 = pRect.right;
+      const x2 = navRect.left + 3;
+      const w = Math.max(4, x2 - x1);
+      const topY = Math.min(pRect.top, lTop);
+      const botY = Math.max(pRect.bottom, lBot);
+      const h = Math.max(4, botY - topY);
+
+      const py1 = pRect.top - topY + 12;
+      const py2 = pRect.bottom - topY - 12;
+      const ly1 = lTop - topY;
+      const ly2 = lBot - topY;
+      const cx = w * 0.52;
+
+      connector.style.display = 'block';
+      connector.style.left = `${x1}px`;
+      connector.style.top = `${topY}px`;
+      connector.setAttribute('width', String(w));
+      connector.setAttribute('height', String(h));
+      connector.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+      ribbonFill.setAttribute('d', `M 0,${py1} C ${cx},${py1} ${w - cx},${ly1} ${w},${ly1} L ${w},${ly2} C ${w - cx},${ly2} ${cx},${py2} 0,${py2} Z`);
+      ribbonTop.setAttribute('d', `M 0,${py1} C ${cx},${py1} ${w - cx},${ly1} ${w},${ly1}`);
+      ribbonBot.setAttribute('d', `M 0,${py2} C ${cx},${py2} ${w - cx},${ly2} ${w},${ly2}`);
+    };
+    shell.updateConnector = updateConnector;
+
+    // Attach listeners to Instagram's REAL live chat box & scroller
+    const onLiveEnter = () => {
+      shell.pointerInLiveChat = true;
+      clearTimeout(shell.popupHideTimer);
+      if (shell.popupOpen) updateConnector();
+    };
+    const onLiveLeave = () => {
+      shell.pointerInLiveChat = false;
+      schedulePopupClose();
+    };
+    const onLiveScroll = () => {
+      if (!shell.popupOpen || !shell.liveScroller) return;
+      const sc = shell.liveScroller;
+      // Anchor a currently visible row before hydrating so expanding dehydrated rows below
+      // in column-reverse can NEVER yank the zoomed live chat viewport upward!
+      const sr = sc.getBoundingClientRect();
+      let anchorRow = null;
+      let anchorTop = 0;
+      const lp = findChatRowListContainer(sc, shell.lastCtx?.boundaryFiber);
+      if (lp) {
+        for (let i = 0; i < lp.children.length; i++) {
+          const r = lp.children[i];
+          const rect = r.getBoundingClientRect();
+          if (rect.height >= 24 && rect.bottom > sr.top + 8 && rect.top < sr.bottom - 8 && !isRowDehydrated(r)) {
+            anchorRow = r;
+            anchorTop = rect.top;
+            break;
+          }
+        }
+      }
+      const fixedCount = syncVisibleChatRows(sc);
+      if (fixedCount > 0 && anchorRow && anchorRow.isConnected) {
+        requestAnimationFrame(() => {
+          if (!anchorRow.isConnected || !sc.isConnected) return;
+          const delta = anchorRow.getBoundingClientRect().top - anchorTop;
+          if (Math.abs(delta) > 4) {
+            dmWheelStates.get(sc)?.cancel();
+            sc.scrollTop += delta;
+          }
+          if (shell.popupOpen) updateConnector();
+        });
+      }
+      updateConnector();
+    };
+    // When clicking a reel/post card inside the live chat while our modal is open,
+    // cleanly switch our modal to that reel instead of stacking a second dialog!
+    const onLiveXmaClickCapture = (ev) => {
+      if (!shell.popupOpen || isNavigatingChatMedia) return;
+      const btn = ev.target instanceof Element ? ev.target.closest('div[role="button"]') : null;
+      if (!btn || !shell.liveScroller?.contains(btn)) return;
+      const fk = getReactPropKey(btn, '__reactFiber$');
+      if (!fk) return;
+      let isXma = false;
+      for (let f = btn[fk], d = 0; f && d < 12; f = f.return, d++) {
+        if (getFiberName(f).includes('IGDMessageListXMAPressableDesktopOffMsys')) {
+          isXma = true;
+          break;
+        }
+      }
+      if (!isXma) return;
+      // Find its matching minimap entry
+      let rowEl = btn;
+      while (rowEl && rowEl !== shell.liveScroller) {
+        const meta = getRowMessageMeta(rowEl);
+        if (meta) {
+          const info = shell.slotsByMsgId.get(meta.msgId);
+          if (info?.relayItem) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            ev.stopImmediatePropagation();
+            if (shell.activeMediaIdx !== info.mediaIdx) {
+              const jumpDir = shell.activeMediaIdx !== -1 && info.mediaIdx < shell.activeMediaIdx ? 'older' : 'newer';
+              closeLivePreview();
+              navigateChatMedia(jumpDir, info.relayItem);
+            }
+          }
+          return;
+        }
+        rowEl = rowEl.parentElement;
+      }
+    };
+
+    const detachLiveChat = () => {
+      if (shell.liveChatBox) {
+        shell.liveChatBox.removeEventListener('pointerenter', onLiveEnter);
+        shell.liveChatBox.removeEventListener('pointerleave', onLiveLeave);
+        shell.liveChatBox.removeEventListener('click', onLiveXmaClickCapture, true);
+      }
+      if (shell.liveScroller) {
+        shell.liveScroller.removeEventListener('scroll', onLiveScroll);
+      }
+      shell.liveChatBox = null;
+      shell.liveScroller = null;
+      clearLiveChatTags();
+    };
+    shell.detachLiveChat = detachLiveChat;
+
+    const attachLiveChat = (scroller) => {
+      if (!scroller || !scroller.isConnected) return;
+      const box = findLiveChatContainer(scroller);
+      if (!box) return;
+      if (shell.liveChatBox === box && shell.liveScroller === scroller) return;
+
+      detachLiveChat();
+      shell.liveChatBox = box;
+      shell.liveScroller = scroller;
+
+      box.setAttribute('data-insta-qol-live-chat', '1');
+      scroller.setAttribute('data-insta-qol-live-scroller', '1');
+      patchDropzoneForLiveReply(scroller);
+
+      // Tag stacking-context ancestors (z-index !== auto or position: fixed like #scrollview) along
+      // box -> body so ONLY liveChatBox rises cleanly above the modal (z-index: 3) on both /direct/ and mini-chat!
+      const dlg = document.querySelector('[role="dialog"]');
+      let anc = box.parentElement;
+      while (anc && anc !== document.body && anc !== document.documentElement) {
+        if (dlg && anc.contains(dlg)) break;
+        const cs = getComputedStyle(anc);
+        if (cs.position === 'fixed') {
+          anc.setAttribute('data-insta-qol-live-fixed-anc', '1');
+        } else if (cs.zIndex !== 'auto') {
+          anc.setAttribute('data-insta-qol-live-ancestor', '1');
+        }
+        anc = anc.parentElement;
+      }
+
+      box.addEventListener('pointerenter', onLiveEnter);
+      box.addEventListener('pointerleave', onLiveLeave);
+      box.addEventListener('click', onLiveXmaClickCapture, true);
+      scroller.addEventListener('scroll', onLiveScroll, { passive: true });
+    };
+    shell.attachLiveChat = attachLiveChat;
+
+    // Hydrate dehydrated real chat rows on demand as their placeholder enters the minimap viewport
+    shell.io = new IntersectionObserver((entries) => {
+      for (let i = 0; i < entries.length; i++) {
+        if (!entries[i].isIntersecting) continue;
+        const slotEl = entries[i].target;
+        const msgId = slotEl.getAttribute('data-mc-mid');
+        const info = msgId ? shell.slotsByMsgId.get(msgId) : null;
+        shell.io.unobserve(slotEl);
+        if (!info || info.hydrated || !info.realRow?.isConnected) continue;
+        if (isRowDehydrated(info.realRow)) {
+          hydrateVisibilityAwareRow(info.realRow);
+        }
+        const pollClone = (triesLeft) => {
+          if (!shell.nav.isConnected || !slotEl.isConnected || !info.realRow?.isConnected) return;
+          if (!isRowDehydrated(info.realRow)) {
+            const prevSH = track.scrollHeight;
+            const prevST = track.scrollTop;
+            const wasAboveView = slotEl.getBoundingClientRect().bottom < track.getBoundingClientRect().top + 40;
+            const rh = info.realRow.getBoundingClientRect().height;
+            if (rh < 4 || info.realRow.innerHTML.length <= 80) {
+              slotEl.remove();
+            } else {
+              slotEl.textContent = '';
+              slotEl.appendChild(cloneRowForMinimap(info.realRow));
+            }
+            info.hydrated = true;
+            if (wasAboveView) {
+              const delta = track.scrollHeight - prevSH;
+              if (delta) track.scrollTop = Math.max(0, prevST + delta);
+            }
+            if (shell.popupOpen) updateConnector();
+          } else if (triesLeft > 0) {
+            setTimeout(() => pollClone(triesLeft - 1), 60);
+          }
+        };
+        setTimeout(() => pollClone(6), 45);
+      }
+    }, { root: track, rootMargin: '420px 0px' });
+
+    const findNearestMinimapSlotInfo = (mid, clientY) => {
+      if (mid) {
+        const direct = shell.slotsByMsgId.get(mid);
+        if (direct?.realRow?.isConnected && direct?.slotEl?.isConnected) return direct;
+      }
+      if (clientY == null) return null;
+      let best = null;
+      let bestDist = Infinity;
+      const children = inner.children;
+      for (let i = 0; i < children.length; i++) {
+        const r = children[i].getBoundingClientRect();
+        if (r.height < 2) continue;
+        const dist = clientY < r.top ? (r.top - clientY) : (clientY > r.bottom ? (clientY - r.bottom) : 0);
+        if (dist < bestDist) {
+          const m = children[i].getAttribute('data-mc-mid');
+          const info = m ? shell.slotsByMsgId.get(m) : null;
+          if (info?.realRow?.isConnected) {
+            bestDist = dist;
+            best = info;
+            if (dist === 0) break;
+          }
+        }
+      }
+      return best;
+    };
+
+    // Instantly align Instagram's REAL live scroller directly to the hovered minimap slot/cursor Y (0ms, no smooth lag!)
+    const snapLiveChatToMinimapPoint = (mid, clientY) => {
+      if (!shell.popupOpen || !shell.liveScroller?.isConnected) return;
+      const sc = shell.liveScroller;
+      dmWheelStates.get(sc)?.cancel();
+
+      const targetInfo = findNearestMinimapSlotInfo(mid, clientY);
+      if (targetInfo?.realRow?.isConnected && targetInfo?.slotEl?.isConnected) {
+        const wasDehydrated = isRowDehydrated(targetInfo.realRow);
+        if (wasDehydrated) {
+          hydrateVisibilityAwareRow(targetInfo.realRow);
+        }
+        const alignToRow = () => {
+          if (!shell.popupOpen || shell.pointerInLiveChat || !targetInfo.realRow?.isConnected || !sc.isConnected) return;
+          const mr = targetInfo.slotEl.getBoundingClientRect();
+          const rr = targetInfo.realRow.getBoundingClientRect();
+          const sRect = sc.getBoundingClientRect();
+          const frac = (clientY != null && mr.height > 2)
+            ? Math.max(0, Math.min(1, (clientY - mr.top) / mr.height))
+            : 0.5;
+          // Pure scrollTop arithmetic (never scrollIntoView, which breaks on column-reverse & scrolls ancestors!)
+          const deltaY = (rr.top + rr.height * frac) - (sRect.top + sRect.height * 0.5);
+          if (Math.abs(deltaY) > 2) {
+            const minST = -(sc.scrollHeight - sc.clientHeight);
+            sc.scrollTop = Math.max(minST, Math.min(0, sc.scrollTop + deltaY));
+          }
+          syncVisibleChatRows(sc);
+          updateConnector();
+        };
+        alignToRow();
+        if (wasDehydrated) {
+          setTimeout(alignToRow, 55);
+        }
+      } else {
+        syncVisibleChatRows(sc);
+        updateConnector();
+      }
+    };
+
+    const openLivePreviewAt = (mid, clientY = null) => {
+      if (isNavigatingChatMedia) return;
+      clearTimeout(shell.popupHideTimer);
+      if (shell.lastCtx?.scroller) attachLiveChat(shell.lastCtx.scroller);
+      if (!shell.liveChatBox || !shell.liveScroller) return;
+
+      const wasOpen = shell.popupOpen;
+      shell.popupOpen = true;
+      document.documentElement.classList.add('insta-qol-live-preview-open');
+      if (!wasOpen) {
+        const activeInfo = shell.activeMediaIdx !== -1 ? shell.mediaEntries[shell.activeMediaIdx] : null;
+        snapLiveChatToMinimapPoint(mid || activeInfo?.msgId || null, clientY);
+      } else if (!shell.pointerInLiveChat && !shell.pointerInBridge) {
+        snapLiveChatToMinimapPoint(mid, clientY);
+      }
+    };
+
+    const schedulePopupClose = () => {
+      clearTimeout(shell.popupHideTimer);
+      shell.popupHideTimer = setTimeout(() => {
+        if (shell.pointerInMinimap || shell.pointerInLiveChat || shell.pointerInBridge) return;
+        if (isNativeSubPopupOpen()) {
+          schedulePopupClose();
+          return;
+        }
+        closeLivePreview();
+      }, 170);
+    };
+
+    const maybeLoadOlderInMinimap = async () => {
+      if (shell.isLoadingMore || !shell.hasMoreAbove || !shell.lastCtx?.scroller) return;
+      if (track.scrollTop > 120) return;
+      shell.isLoadingMore = true;
+
+      let loaderRow = track.querySelector('.insta-qol-minimap-loader');
+      if (!loaderRow) {
+        loaderRow = document.createElement('div');
+        loaderRow.className = 'insta-qol-minimap-loader';
+        const sp = document.createElement('div');
+        sp.className = 'insta-qol-minimap-spinner';
+        loaderRow.appendChild(sp);
+        track.prepend(loaderRow);
+      }
+
+      try {
+        const freshCtx = (shell.lastDialog?.isConnected && findChatModalContext(shell.lastDialog)) || shell.lastCtx;
+        const loaded = await loadOneOlderChatPage(freshCtx.scroller, freshCtx.boundaryFiber, 3500);
+        if (loaded && shell.nav.isConnected) {
+          updateChatMinimap(shell.lastDialog, freshCtx, false, true);
+        }
+      } finally {
+        shell.isLoadingMore = false;
+        track.querySelector('.insta-qol-minimap-loader')?.remove();
+        if (shell.popupOpen) updateConnector();
+        if (shell.nav.isConnected && shell.hasMoreAbove && track.scrollTop <= 40) {
+          setTimeout(() => {
+            if (shell.nav.isConnected && shell.hasMoreAbove && track.scrollTop <= 40) {
+              maybeLoadOlderInMinimap();
+            }
+          }, 120);
+        }
+      }
+    };
+
+    // Instant hover tracking over minimap & hover bridge
+    nav.addEventListener('pointerenter', () => {
+      shell.pointerInMinimap = true;
+      clearTimeout(shell.popupHideTimer);
+    });
+    nav.addEventListener('pointerleave', () => {
+      shell.pointerInMinimap = false;
+      schedulePopupClose();
+    });
+    bridge.addEventListener('pointerenter', () => {
+      shell.pointerInBridge = true;
+      clearTimeout(shell.popupHideTimer);
+    });
+    bridge.addEventListener('pointerleave', () => {
+      shell.pointerInBridge = false;
+      schedulePopupClose();
+    });
+    track.addEventListener('pointermove', (ev) => {
+      if (shell.pointerInLiveChat || shell.pointerInBridge) return;
+      const slot = ev.target instanceof Element ? ev.target.closest('.insta-qol-mc-slot') : null;
+      const mid = slot?.getAttribute('data-mc-mid') || null;
+      openLivePreviewAt(mid, ev.clientY);
+    });
+    track.addEventListener('pointerenter', (ev) => {
+      shell.pointerInMinimap = true;
+      const slot = ev.target instanceof Element ? ev.target.closest('.insta-qol-mc-slot') : null;
+      const mid = slot?.getAttribute('data-mc-mid') || null;
+      openLivePreviewAt(mid, ev.clientY);
+    });
+
+    track.addEventListener('scroll', () => {
+      if (shell.popupOpen) updateConnector();
+      if (track.scrollTop <= 120 && shell.hasMoreAbove && !shell.isLoadingMore) {
+        maybeLoadOlderInMinimap();
+      }
+    }, { passive: true });
+    track.addEventListener('wheel', (ev) => {
+      if (shell.pendingScrollRaf !== null) {
+        cancelAnimationFrame(shell.pendingScrollRaf);
+        shell.pendingScrollRaf = null;
+      }
+      if (ev.deltaY < 0 && track.scrollTop <= 120 && shell.hasMoreAbove && !shell.isLoadingMore) {
+        maybeLoadOlderInMinimap();
+      }
+    }, { passive: true });
+
+    chatMinimapShell = shell;
+    return shell;
+  }
+
+  function applyMinimapActiveState(shell, targetRef, instantScroll = false, skipScroll = false) {
+    if (!shell || !shell.mediaEntries.length) return;
+    let nextIdx = -1;
+    if (targetRef) {
+      if (targetRef.msgId) {
+        nextIdx = shell.mediaEntries.findIndex((m) => m.msgId === targetRef.msgId);
+      }
+      if (nextIdx === -1 && targetRef.shortCode) {
+        for (let i = shell.mediaEntries.length - 1; i >= 0; i--) {
+          if (shell.mediaEntries[i].shortCode === targetRef.shortCode) {
+            nextIdx = i;
+            break;
+          }
+        }
+      }
+    }
+
+    shell.activeMediaIdx = nextIdx;
+    let activeSlotEl = null;
+    for (let i = 0; i < shell.mediaEntries.length; i++) {
+      const m = shell.mediaEntries[i];
+      const isCur = i === nextIdx;
+      m.slotEl.classList.toggle('is-active', isCur);
+      if (isCur) activeSlotEl = m.slotEl;
+    }
+
+    if (activeSlotEl && !skipScroll) {
+      if (shell.pendingScrollRaf !== null) cancelAnimationFrame(shell.pendingScrollRaf);
+      shell.pendingScrollRaf = requestAnimationFrame(() => {
+        shell.pendingScrollRaf = null;
+        if (!activeSlotEl.isConnected) return;
+        try {
+          activeSlotEl.scrollIntoView({ block: 'center', behavior: instantScroll ? 'instant' : 'smooth' });
+        } catch {}
+      });
+    }
+  }
+
+  function updateChatMinimap(dialog, ctx, forceInstantScroll = false, preserveScroll = false) {
+    if (!dialog || !ctx) return;
+    const shell = ensureChatMinimap();
+    const freshCtx = findChatModalContext(dialog) || ctx;
+    shell.lastDialog = dialog;
+    shell.lastCtx = freshCtx;
+    if (freshCtx.scroller) shell.attachLiveChat(freshCtx.scroller);
+
+    const listParent = findChatRowListContainer(freshCtx.scroller, freshCtx.boundaryFiber);
+    if (!listParent) return;
+
+    const runtime = extractXmaRuntime(freshCtx.xmaFiber);
+    const { items: mediaItems, bProps } = collectThreadXmasFromRelay(
+      freshCtx.scroller,
+      runtime.relayEnv,
+      freshCtx.boundaryFiber
+    );
+    shell.hasMoreAbove = !!bProps?.hasMoreAbove;
+
+    const mediaByMsgId = new Map();
+    for (let m = 0; m < mediaItems.length; m++) {
+      if (mediaItems[m].msgId) mediaByMsgId.set(mediaItems[m].msgId, { item: mediaItems[m], mediaIdx: m });
+    }
+
+    const curMediaIdx = findRelayItemIndex(mediaItems, {
+      msgId: freshCtx.msgId,
+      shortCode: freshCtx.shortCode,
+      ts: freshCtx.timestampMs,
+    });
+    const activeRef = curMediaIdx !== -1
+      ? mediaItems[curMediaIdx]
+      : { msgId: freshCtx.msgId, shortCode: freshCtx.shortCode };
+
+    const switchedChat = shell.scrollerRef && shell.scrollerRef !== freshCtx.scroller;
+    const wasEmpty = shell.slotsByMsgId.size === 0 || switchedChat;
+    if (switchedChat) {
+      shell.closeLivePreview();
+      shell.io?.disconnect();
+      shell.inner.textContent = '';
+      shell.slotsByMsgId.clear();
+      shell.mediaEntries = [];
+    }
+    shell.scrollerRef = freshCtx.scroller;
+
+    const source = runtime.relayEnv?.getStore?.()?.getSource?.();
+    const viewer = safeRequire('PolarisViewer');
+    const viewerId = viewer?.id ? String(viewer.id) : null;
+    const isMsgOutgoing = (refId) => {
+      if (!source || !refId || !viewerId) return false;
+      const rec = source.get(refId);
+      const sender = rec?.sender?.__ref ? source.get(rec.sender.__ref) : null;
+      return sender?.igid != null && String(sender.igid) === viewerId;
+    };
+
+    const prevScrollHeight = shell.track.scrollHeight;
+    const prevScrollTop = shell.track.scrollTop;
+    const prevActive = shell.activeMediaIdx !== -1 ? shell.mediaEntries[shell.activeMediaIdx] : null;
+    const activeChanged = !prevActive || (
+      (activeRef?.msgId && prevActive.msgId !== activeRef.msgId) ||
+      (!activeRef?.msgId && activeRef?.shortCode && prevActive.shortCode !== activeRef.shortCode)
+    );
+
+    const realChildren = listParent.children;
+    const trackTop = shell.track.getBoundingClientRect().top;
+    let prevSlotEl = null;
+    let addedAboveView = false;
+    let addedCount = 0;
+
+    const buildSlot = (realRow, meta) => {
+      const slotEl = document.createElement('div');
+      slotEl.className = 'insta-qol-mc-slot';
+      slotEl.setAttribute('data-mc-mid', meta.msgId);
+      if (isMsgOutgoing(meta.refId)) slotEl.classList.add('is-out');
+
+      const dehydrated = isRowDehydrated(realRow);
+      let hydrated = false;
+      if (!dehydrated && realRow.innerHTML.length > 80) {
+        slotEl.appendChild(cloneRowForMinimap(realRow));
+        hydrated = true;
+      } else {
+        const ph = document.createElement('div');
+        ph.className = 'insta-qol-mc-placeholder';
+        const rh = Math.round(realRow.getBoundingClientRect().height);
+        if (rh > 20) ph.style.minHeight = `${rh}px`;
+        slotEl.appendChild(ph);
+      }
+
+      const info = {
+        slotEl,
+        realRow,
+        hydrated,
+        htmlLen: hydrated ? realRow.innerHTML.length : 0,
+        msgId: meta.msgId,
+        shortCode: null,
+        relayItem: null,
+        mediaIdx: -1,
+      };
+
+      const mediaMatch = mediaByMsgId.get(meta.msgId);
+      if (mediaMatch) {
+        info.relayItem = mediaMatch.item;
+        info.shortCode = mediaMatch.item.shortCode;
+        info.mediaIdx = mediaMatch.mediaIdx;
+        slotEl.classList.add('is-media');
+        slotEl.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (shell.activeMediaIdx === info.mediaIdx) return;
+          const jumpDir = shell.activeMediaIdx !== -1 && info.mediaIdx < shell.activeMediaIdx ? 'older' : 'newer';
+          shell.closeLivePreview();
+          navigateChatMedia(jumpDir, info.relayItem);
+        });
+      }
+
+      shell.slotsByMsgId.set(meta.msgId, info);
+      if (!hydrated) shell.io.observe(slotEl);
+      return slotEl;
+    };
+
+    for (let i = 0; i < realChildren.length; i++) {
+      const realRow = realChildren[i];
+      const meta = getRowMessageMeta(realRow);
+      if (!meta) continue;
+      const rh = realRow.getBoundingClientRect().height;
+      const dehydrated = isRowDehydrated(realRow);
+      if (rh < 2 && !dehydrated) continue;
+
+      const existing = shell.slotsByMsgId.get(meta.msgId);
+      if (existing) {
+        existing.realRow = realRow;
+        const mm = mediaByMsgId.get(meta.msgId);
+        if (mm) {
+          existing.mediaIdx = mm.mediaIdx;
+          existing.relayItem = mm.item;
+          existing.shortCode = mm.item.shortCode;
+        }
+        if (!existing.hydrated && !dehydrated) {
+          shell.io.unobserve(existing.slotEl);
+          existing.hydrated = true;
+          if (rh < 4 || realRow.innerHTML.length <= 80) {
+            existing.slotEl.remove();
+          } else {
+            existing.slotEl.textContent = '';
+            existing.slotEl.appendChild(cloneRowForMinimap(realRow));
+            existing.htmlLen = realRow.innerHTML.length;
+          }
+        } else if (existing.hydrated && !dehydrated && realRow.innerHTML.length > 80) {
+          // Keep minimap clone in sync if reactions/images/content updated in the live chat
+          const liveLen = realRow.innerHTML.length;
+          if (Math.abs(liveLen - (existing.htmlLen || 0)) > 24 && existing.slotEl.isConnected) {
+            existing.slotEl.textContent = '';
+            existing.slotEl.appendChild(cloneRowForMinimap(realRow));
+            existing.htmlLen = liveLen;
+          }
+        }
+        if (existing.slotEl.isConnected && existing.slotEl.parentElement === shell.inner) {
+          prevSlotEl = existing.slotEl;
+        }
+        continue;
+      }
+
+      const slotEl = buildSlot(realRow, meta);
+      addedCount++;
+      if (prevSlotEl && prevSlotEl.parentElement === shell.inner) {
+        if (!wasEmpty && prevSlotEl.getBoundingClientRect().bottom <= trackTop + 40) {
+          addedAboveView = true;
+        }
+        prevSlotEl.after(slotEl);
+      } else {
+        if (!wasEmpty) addedAboveView = true;
+        shell.inner.prepend(slotEl);
+      }
+      prevSlotEl = slotEl;
+    }
+
+    shell.mediaEntries = [];
+    for (let m = 0; m < mediaItems.length; m++) {
+      const info = mediaItems[m].msgId ? shell.slotsByMsgId.get(mediaItems[m].msgId) : null;
+      if (info && info.slotEl.isConnected) {
+        info.mediaIdx = m;
+        info.relayItem = mediaItems[m];
+        shell.mediaEntries.push(info);
+      }
+    }
+
+    if (shell.popupOpen) shell.updateConnector();
+
+    const shouldKeepScroll = preserveScroll || shell.isLoadingMore || (!wasEmpty && !forceInstantScroll && !activeChanged);
+    if (addedAboveView && shouldKeepScroll && prevScrollHeight > 0) {
+      const delta = shell.track.scrollHeight - prevScrollHeight;
+      shell.track.scrollTop = Math.max(0, prevScrollTop + delta);
+      applyMinimapActiveState(shell, activeRef, false, true);
+    } else if (addedCount > 0 || activeChanged || forceInstantScroll || wasEmpty) {
+      applyMinimapActiveState(shell, activeRef, forceInstantScroll || wasEmpty, shouldKeepScroll);
+    }
+  }
 
   function destroyChatModalUi() {
     if (!activeChatModalUi) return;
@@ -2465,49 +3682,18 @@
     syncToggleUi(getSavedCommentsOpen());
     refreshState();
 
-    // Floating up/down arrows on the modal backdrop for scrollable chat media
-    const nav = document.createElement('div');
-    nav.className = 'insta-qol-chat-nav';
-    nav.setAttribute('data-insta-qol', 'chat-nav');
-
-    const upBtn = document.createElement('button');
-    upBtn.type = 'button';
-    upBtn.className = 'insta-qol-chat-nav-btn';
-    upBtn.title = 'Previous (older) reel/post in chat (Scroll Up / ↑)';
-    upBtn.innerHTML = SVG_CHEVRON_UP;
-    upBtn.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      navigateChatMedia('older');
-    });
-
-    const downBtn = document.createElement('button');
-    downBtn.type = 'button';
-    downBtn.className = 'insta-qol-chat-nav-btn';
-    downBtn.title = 'Next (newer) reel/post in chat (Scroll Down / ↓)';
-    downBtn.innerHTML = SVG_CHEVRON_DOWN;
-    downBtn.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      navigateChatMedia('newer');
-    });
-
-    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick']) {
-      nav.addEventListener(type, stopNativePropagation);
-    }
-    nav.append(upBtn, downBtn);
-    document.body.appendChild(nav);
+    // Update persistent right-edge VS Code-style Chat Minimap (never unrenders between reel transitions!)
+    updateChatMinimap(dialog, ctx, !chatMinimapShell, false);
 
     activeChatModalUi = {
       dialog,
       scroller: ctx.scroller,
       bar,
-      nav,
       refreshState,
+      refreshMinimap: () => updateChatMinimap(dialog, ctx, false, true),
       destroy: () => {
         document.removeEventListener('click', onDocClickClosePopover, true);
         bar.remove();
-        nav.remove();
         senderPill?.remove();
         toggleAnchor.remove();
         mediaCol.removeAttribute('data-insta-qol-media-col');
@@ -2516,6 +3702,18 @@
     };
     if (ctx.scroller) {
       lastChatModalScroller = ctx.scroller;
+      // Pin the open modal's own row via IGDVisibilityAware.setIsPinned(true) so scrolling the
+      // live chat preview far away from the active reel can NEVER unmount the open modal!
+      if (!activePinnedUnpin && ctx.originBtn) {
+        let rowEl = ctx.originBtn;
+        while (rowEl && rowEl !== ctx.scroller) {
+          if (getRowMessageMeta(rowEl)) {
+            activePinnedUnpin = pinRowForHydration(rowEl);
+            break;
+          }
+          rowEl = rowEl.parentElement;
+        }
+      }
       syncVisibleChatRows(ctx.scroller);
     }
     pauseBackgroundFeedVideos();
@@ -2526,6 +3724,7 @@
     if (!dialog || !dialog.isConnected) {
       destroyChatModalUi();
       if (!isNavigatingChatMedia) {
+        destroyChatMinimap();
         releasePinnedRow();
         syncCommentsCollapseClass(false);
         if (lastChatModalScroller) {
@@ -2544,6 +3743,7 @@
         destroyChatModalUi();
       }
       if (!isNavigatingChatMedia) {
+        destroyChatMinimap();
         releasePinnedRow();
         syncCommentsCollapseClass(false);
         if (lastChatModalScroller) {
@@ -2560,6 +3760,7 @@
 
     if (activeChatModalUi && activeChatModalUi.dialog === dialog && activeChatModalUi.bar.isConnected) {
       activeChatModalUi.refreshState();
+      activeChatModalUi.refreshMinimap?.();
       return;
     }
 
@@ -3772,7 +4973,7 @@
     }
   }
 
-  async function navigateChatMedia(dir) {
+  async function navigateChatMedia(dir, explicitRelayTarget = null) {
     const now = performance.now();
     if (isNavigatingChatMedia || now - lastChatNavTime < 60) return;
 
@@ -3787,9 +4988,9 @@
     const runtime = extractXmaRuntime(ctx.xmaFiber);
     const { items: relayItems, bProps: liveBProps } = collectThreadXmasFromRelay(scroller, runtime.relayEnv, ctx.boundaryFiber);
     const curRelayIdx = findRelayItemIndex(relayItems, currentRef);
-    const relayTarget = curRelayIdx !== -1
+    const relayTarget = explicitRelayTarget || (curRelayIdx !== -1
       ? (dir === 'older' ? (relayItems[curRelayIdx - 1] || null) : (relayItems[curRelayIdx + 1] || null))
-      : null;
+      : null);
 
     const mountedCards = collectMountedXmaCards(scroller);
     const matchRelayInMounted = (cards) => {
@@ -3839,6 +5040,9 @@
 
     // Check if we already have preloaded metadata/cover for the known target -> enables 0ms INSTANT slide!
     const knownTarget = relayTarget || preMountedTarget;
+    if (knownTarget && chatMinimapShell) {
+      applyMinimapActiveState(chatMinimapShell, knownTarget, false, false);
+    }
     let targetMeta = knownTarget?.shortCode ? (preloadedPostMeta.get(knownTarget.shortCode) || null) : null;
     if (!targetMeta && knownTarget?.targetId && runtime.store) {
       try {
@@ -3992,7 +5196,7 @@
       const closeBtn = findModalCloseButton(dialog);
       if (closeBtn) closeBtn.click();
       await waitForDomCondition(
-        () => !document.querySelector('[role="dialog"]') && !/^\/(?:p|reel|reels)\//.test(location.pathname),
+        () => !document.querySelector('[role="dialog"]'),
         400
       );
 
@@ -4280,7 +5484,8 @@
     const dialog = dialogs[0];
     if (!findChatModalContext(dialog)) return;
 
-    // Never hijack scrolling inside comments, emoji popover, or audio volume control
+    // Never hijack scrolling inside comments, emoji popover, audio volume control, chat minimap, or live chat preview
+    if (ev.target instanceof Element && ev.target.closest('.insta-qol-chat-nav, [data-insta-qol-live-chat="1"]')) return;
     if (isInsideScrollableDialogChild(ev.target, dialog)) return;
 
     // Always block wheel from reaching the background feed (even small inertia ticks)
@@ -4295,8 +5500,36 @@
 
   function onChatPopupKeyNav(ev) {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+    const liveBox = chatMinimapShell?.liveChatBox;
+    const activeInLive = !!(liveBox && liveBox.isConnected && liveBox.contains(document.activeElement));
+    const targetInLive = !!(ev.target instanceof Element && ev.target.closest('[data-insta-qol-live-chat="1"]'));
+
+    // Keep Escape inside the live chat preview from closing the open reel modal:
+    // cancel the active reply bar first, otherwise just blur the composer.
+    if (ev.key === 'Escape' && chatMinimapShell?.popupOpen && (activeInLive || targetInLive)) {
+      const hasSubMenu = !!document.querySelector('[role="menu"], [role="listbox"]');
+      const dlgs = document.querySelectorAll('[role="dialog"]');
+      if (!hasSubMenu && dlgs.length === 1) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        const cancelBtn = Array.from(liveBox.querySelectorAll('[role="button"], button')).find((b) => {
+          const aria = b.getAttribute('aria-label') || b.querySelector('svg[aria-label]')?.getAttribute('aria-label') || '';
+          const r = b.getBoundingClientRect();
+          const lr = liveBox.getBoundingClientRect();
+          return /close|cancel/i.test(aria) && r.width > 0 && r.top > lr.top + lr.height * 0.55;
+        });
+        if (cancelBtn) {
+          cancelBtn.click();
+        } else if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+        return;
+      }
+    }
+
     if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
-    if (isEditableElement(document.activeElement) || isEditableElement(ev.target)) return;
+    if (isEditableElement(document.activeElement) || isEditableElement(ev.target) || activeInLive || targetInLive) return;
 
     if (isNavigatingChatMedia) {
       ev.preventDefault();
@@ -4347,6 +5580,7 @@
       clearPrefetchTimers();
       clearTimeout(commentsAnimTimer);
       releasePinnedRow();
+      restorePatchedDropzones();
       document.documentElement.classList.remove('insta-qol-in-chat-modal', 'insta-qol-comments-collapsed', 'insta-qol-comments-animating');
       prefetchGeneration++;
       preloadedImages.clear();
@@ -4443,7 +5677,7 @@
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (Math.abs(ev.deltaY) < 0.5 || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
     if (ev.defaultPrevented) return;
-    if (document.querySelector('[role="dialog"]')) return;
+    if (document.querySelector('[role="dialog"]') && !(ev.target instanceof Element && ev.target.closest('[data-insta-qol-live-chat="1"]'))) return;
 
     const scroller = findReverseDmScroller(ev.target);
     if (!scroller) return;
@@ -4484,7 +5718,7 @@
     if (state.rafId === null) {
       let lastFrame = performance.now();
       const step = (ts) => {
-        if (!scroller.isConnected || document.querySelector('[role="dialog"]')) {
+        if (!scroller.isConnected || (document.querySelector('[role="dialog"]') && !document.documentElement.classList.contains('insta-qol-live-preview-open'))) {
           state.cancel();
           return;
         }
@@ -4904,16 +6138,50 @@
     const onUrlChange = () => scheduleScan();
     window.addEventListener('popstate', onUrlChange);
 
-    // Lightweight check for SPA pushState/replaceState transitions
+    // Track clicks on chat XMA cards (including floating mini-chat on any page) so we can keep the URL unchanged
+    const onCaptureXmaClick = (ev) => {
+      const btn = ev.target instanceof Element ? ev.target.closest('div[role="button"]') : null;
+      if (!btn) return;
+      const fk = getReactPropKey(btn, '__reactFiber$');
+      if (!fk) return;
+      for (let f = btn[fk], d = 0; d < 26 && f; d++, f = f.return) {
+        if (getFiberName(f).includes('IGDMessageListXMAPressable')) {
+          lastChatXmaClickTs = performance.now();
+          return;
+        }
+      }
+    };
+    window.addEventListener('click', onCaptureXmaClick, true);
+
+    const rewriteChatModalUrlArgs = (args) => {
+      if (args.length < 3 || typeof args[2] !== 'string' || !args[2]) return args;
+      let path = args[2];
+      try {
+        if (/^https?:\/\//i.test(path)) path = new URL(path).pathname;
+      } catch {}
+      if (!/^\/(?:p|reel)\/[A-Za-z0-9_-]+\/?(?:\?.*)?$/.test(path)) return args;
+      const fromChat =
+        location.pathname.startsWith('/direct/') ||
+        isNavigatingChatMedia ||
+        performance.now() - lastChatXmaClickTs < 1200;
+      if (!fromChat) return args;
+      // Preserve history state & entry so Instagram's Close (history.back) works natively,
+      // while keeping the browser address bar on the current chat/page URL!
+      const nextArgs = [...args];
+      nextArgs[2] = `${location.pathname}${location.search}${location.hash}`;
+      return nextArgs;
+    };
+
+    // Lightweight check for SPA pushState/replaceState transitions + chat modal URL guard
     const origPushState = history.pushState;
     const origReplaceState = history.replaceState;
     history.pushState = function (...args) {
-      const res = origPushState.apply(this, args);
+      const res = origPushState.apply(this, rewriteChatModalUrlArgs(args));
       scheduleScan();
       return res;
     };
     history.replaceState = function (...args) {
-      const res = origReplaceState.apply(this, args);
+      const res = origReplaceState.apply(this, rewriteChatModalUrlArgs(args));
       scheduleScan();
       return res;
     };
@@ -4922,8 +6190,10 @@
       mo.disconnect();
       if (scanTimer !== null) clearTimeout(scanTimer);
       window.removeEventListener('popstate', onUrlChange);
+      window.removeEventListener('click', onCaptureXmaClick, true);
       history.pushState = origPushState;
       history.replaceState = origReplaceState;
+      destroyChatMinimap();
       destroyActivePostAudio();
     });
   }
