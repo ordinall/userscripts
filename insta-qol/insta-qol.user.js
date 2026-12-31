@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.6.0
+// @version      1.6.1
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, and fixes Instagram DM chat's sudden scroll-up jump bug.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -463,25 +463,25 @@
         pointer-events: none !important;
         will-change: transform;
       }
-      /* Sender indicator pill (never covers reel content — docks outside left when collapsed, inline in Chat bar when expanded) */
+      /* Sender indicator pill (always sits above reactions & toggle button, outside the popup) */
       .insta-qol-sender-pill {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        max-width: 150px;
-        padding: 4px 10px;
+        gap: 5px;
+        max-width: 180px;
+        padding: 4px 9px;
         border-radius: 999px;
-        background: rgba(24, 24, 26, 0.84);
+        background: rgba(24, 24, 26, 0.86);
         border: 1px solid rgba(255, 255, 255, 0.16);
         backdrop-filter: blur(10px);
         -webkit-backdrop-filter: blur(10px);
         color: #f5f5f5;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 500;
         line-height: 1.2;
         letter-spacing: 0.01em;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
         user-select: none;
         -webkit-user-select: none;
         pointer-events: auto !important;
@@ -489,22 +489,13 @@
         white-space: nowrap;
         flex-shrink: 0;
       }
-      .insta-qol-sender-pill.is-inline {
-        padding: 3px 8px;
-        font-size: 11px;
-        background: rgba(255, 255, 255, 0.08);
-        border-color: rgba(255, 255, 255, 0.14);
-        box-shadow: none;
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-      }
       .insta-qol-sender-pill.is-you {
-        background: rgba(0, 149, 246, 0.24);
-        border-color: rgba(88, 184, 255, 0.48);
+        background: rgba(0, 149, 246, 0.26);
+        border-color: rgba(88, 184, 255, 0.5);
       }
       .insta-qol-sender-dot {
-        width: 7px;
-        height: 7px;
+        width: 6px;
+        height: 6px;
         border-radius: 50%;
         background: #a8a8a8;
         flex-shrink: 0;
@@ -517,7 +508,7 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      /* Zero-width anchors on the popup flex row so media stays pixel-exact centered */
+      /* Zero-width right-edge rail anchor on the popup flex row so media stays pixel-exact centered */
       .insta-qol-side-toggle-anchor {
         position: relative;
         width: 0 !important;
@@ -526,18 +517,32 @@
         align-self: center;
         overflow: visible !important;
         order: 10;
-        z-index: 25;
+        z-index: 30;
+        pointer-events: none;
+      }
+      .insta-qol-side-rail {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        pointer-events: none;
+      }
+      .insta-qol-side-controls {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
         pointer-events: none;
       }
       .insta-qol-side-toggle {
-        position: absolute;
-        left: 10px;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 30px;
-        height: 54px;
+        width: 36px;
+        height: 36px;
         border: 1px solid rgba(255, 255, 255, 0.18);
-        border-radius: 999px;
+        border-radius: 50%;
         background: rgba(24, 24, 26, 0.86);
         backdrop-filter: blur(10px);
         -webkit-backdrop-filter: blur(10px);
@@ -554,37 +559,10 @@
       .insta-qol-side-toggle:hover {
         background: rgba(46, 46, 52, 0.96);
         border-color: rgba(255, 255, 255, 0.34);
-        transform: translateY(-50%) scale(1.06);
+        transform: scale(1.08);
       }
       .insta-qol-side-toggle:active {
-        transform: translateY(-50%) scale(0.95);
-      }
-      /* Left-edge floating dock (sender pill + Chat reactions when comments sidebar is collapsed) */
-      .insta-qol-left-dock-anchor {
-        position: relative;
-        width: 0 !important;
-        min-width: 0 !important;
-        flex: 0 0 0px !important;
-        align-self: center;
-        overflow: visible !important;
-        order: -1;
-        z-index: 25;
-        display: none;
-        pointer-events: none;
-      }
-      html.insta-qol-in-chat-modal.insta-qol-comments-collapsed .insta-qol-left-dock-anchor {
-        display: block;
-      }
-      .insta-qol-left-dock-stack {
-        position: absolute;
-        right: 12px;
-        top: 50%;
-        transform: translateY(-50%);
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 10px;
-        pointer-events: none;
+        transform: scale(0.95);
       }
       .insta-qol-chat-react {
         pointer-events: auto !important;
@@ -600,7 +578,7 @@
         gap: 4px;
         padding: 8px 6px;
         border-radius: 999px;
-        background: rgba(24, 24, 26, 0.84);
+        background: rgba(24, 24, 26, 0.86);
         border: 1px solid rgba(255, 255, 255, 0.16);
         backdrop-filter: blur(10px);
         -webkit-backdrop-filter: blur(10px);
@@ -628,7 +606,8 @@
         margin-top: 2px;
       }
       .insta-qol-chat-react.is-floating .insta-qol-emoji-popover {
-        left: calc(100% + 10px);
+        left: auto;
+        right: calc(100% + 10px);
         top: 50%;
         transform: translateY(-50%);
       }
@@ -2104,12 +2083,10 @@
     const article = dialog.querySelector('article');
     if (!article) return;
 
-    // Anchor the DM reaction bar right above the post's Like/Comment/Share section
-    const likeSection = Array.from(article.querySelectorAll('section')).find(
-      (s) => s.querySelector('[aria-label="Like"], [aria-label="Unlike"]')
-    );
-    const insertParent = likeSection?.parentElement || null;
-    if (!insertParent) return;
+    const row = article.firstElementChild;
+    const mediaCol = row?.children?.[0] || null;
+    const sideCol = row?.children?.[1] || null;
+    if (!row || !mediaCol) return;
 
     destroyChatModalUi();
 
@@ -2117,7 +2094,7 @@
     const recentEmojis = getRecentReactionEmojis();
 
     const bar = document.createElement('div');
-    bar.className = 'insta-qol-chat-react';
+    bar.className = 'insta-qol-chat-react is-floating';
     bar.setAttribute('data-insta-qol', 'chat-react');
 
     const left = document.createElement('div');
@@ -2280,15 +2257,10 @@
     };
     document.addEventListener('click', onDocClickClosePopover, true);
 
-    // Identify the 2-column row inside <article> (mediaCol + sideCol) for sender pill & collapse toggle
-    const row = article.firstElementChild;
-    const mediaCol = row?.children?.[0] || null;
-    const sideCol = row?.children?.[1] || null;
-    if (mediaCol) mediaCol.setAttribute('data-insta-qol-media-col', '1');
+    mediaCol.setAttribute('data-insta-qol-media-col', '1');
     if (sideCol) sideCol.setAttribute('data-insta-qol-side-col', '1');
 
     // Sender indicator pill ("Sent by You" / "Sent by Them" / "Sent by <Name>" in group chats)
-    // Placed outside the reel (left dock when collapsed, inline inside Chat bar when expanded) so it NEVER covers reel content!
     let senderPill = null;
     if (ctx.senderInfo?.label) {
       senderPill = document.createElement('div');
@@ -2307,39 +2279,25 @@
       }
     }
 
-    // Left-edge floating dock (sender pill + Chat reactions when comments sidebar is collapsed)
-    let leftDockAnchor = null;
-    let leftDockStack = null;
-    let toggleAnchor = null;
+    // Unified right-edge rail outside the popup:
+    //   1) Sender pill ("Sent by You" / "Sent by Them" / group member name)
+    //   2) Chat quick reaction bar
+    //   3) Expand / Collapse comments toggle button
+    // Always stays outside the popup in one consistent place whether comments are open or closed!
+    const toggleAnchor = document.createElement('div');
+    toggleAnchor.className = 'insta-qol-side-toggle-anchor';
+    toggleAnchor.setAttribute('data-insta-qol', 'side-toggle-anchor');
+
+    const sideRail = document.createElement('div');
+    sideRail.className = 'insta-qol-side-rail';
+
+    const sideControls = document.createElement('div');
+    sideControls.className = 'insta-qol-side-controls';
+
+    if (senderPill) sideRail.appendChild(senderPill);
+    sideControls.appendChild(bar);
+
     let toggleBtn = null;
-
-    const placeReactionBar = (commentsOpen) => {
-      popover.classList.remove('is-open');
-      if (commentsOpen || !leftDockStack) {
-        bar.classList.remove('is-floating');
-        if (bar.parentElement !== insertParent && likeSection.isConnected) {
-          insertParent.insertBefore(bar, likeSection);
-        }
-        if (senderPill) {
-          senderPill.classList.add('is-inline');
-          if (senderPill.parentElement !== bar) {
-            bar.insertBefore(senderPill, badges);
-          }
-        }
-      } else {
-        bar.classList.add('is-floating');
-        if (senderPill) {
-          senderPill.classList.remove('is-inline');
-          if (senderPill.parentElement !== leftDockStack) {
-            leftDockStack.insertBefore(senderPill, leftDockStack.firstChild);
-          }
-        }
-        if (bar.parentElement !== leftDockStack) {
-          leftDockStack.appendChild(bar);
-        }
-      }
-    };
-
     const syncToggleUi = (commentsOpen) => {
       if (toggleBtn) {
         toggleBtn.innerHTML = commentsOpen ? SVG_CHEVRON_LEFT : SVG_CHEVRON_RIGHT;
@@ -2347,28 +2305,16 @@
         toggleBtn.setAttribute('aria-label', toggleBtn.title);
         toggleBtn.setAttribute('aria-expanded', commentsOpen ? 'true' : 'false');
       }
-      placeReactionBar(commentsOpen);
     };
 
-    if (row && mediaCol && sideCol) {
-      leftDockAnchor = document.createElement('div');
-      leftDockAnchor.className = 'insta-qol-left-dock-anchor';
-      leftDockAnchor.setAttribute('data-insta-qol', 'left-dock-anchor');
-
-      leftDockStack = document.createElement('div');
-      leftDockStack.className = 'insta-qol-left-dock-stack';
-      leftDockAnchor.appendChild(leftDockStack);
-
-      toggleAnchor = document.createElement('div');
-      toggleAnchor.className = 'insta-qol-side-toggle-anchor';
-      toggleAnchor.setAttribute('data-insta-qol', 'side-toggle-anchor');
-
+    if (sideCol) {
       toggleBtn = document.createElement('button');
       toggleBtn.type = 'button';
       toggleBtn.className = 'insta-qol-side-toggle';
       toggleBtn.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
+        popover.classList.remove('is-open');
         const nextOpen = !getSavedCommentsOpen();
         setSavedCommentsOpen(nextOpen, true);
         syncToggleUi(nextOpen);
@@ -2376,9 +2322,12 @@
       for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick']) {
         toggleBtn.addEventListener(type, stopNativePropagation);
       }
-      toggleAnchor.appendChild(toggleBtn);
-      row.append(leftDockAnchor, toggleAnchor);
+      sideControls.appendChild(toggleBtn);
     }
+
+    sideRail.appendChild(sideControls);
+    toggleAnchor.appendChild(sideRail);
+    row.appendChild(toggleAnchor);
 
     syncCommentsCollapseClass(true);
     syncToggleUi(getSavedCommentsOpen());
@@ -2427,9 +2376,8 @@
         bar.remove();
         nav.remove();
         senderPill?.remove();
-        leftDockAnchor?.remove();
-        toggleAnchor?.remove();
-        mediaCol?.removeAttribute('data-insta-qol-media-col');
+        toggleAnchor.remove();
+        mediaCol.removeAttribute('data-insta-qol-media-col');
         sideCol?.removeAttribute('data-insta-qol-side-col');
       },
     };
