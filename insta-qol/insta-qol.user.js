@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.3.2
-// @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, and adds one-click DM message emoji reactions plus scrollable reel/post navigation inside chat popups.
+// @version      1.4.0
+// @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, and fixes Instagram DM chat's sudden scroll-up jump bug.
 // @author       ordinall
 // @match        https://www.instagram.com/*
 // @downloadURL  https://raw.githubusercontent.com/ordinall/userscripts/main/insta-qol/insta-qol.user.js
@@ -2590,7 +2590,168 @@
   }
 
   // ============================================================================
-  // 5. Unified DOM & Navigation Observer
+  // 5. Fix: Instagram DM Chat Sudden Scroll-Up Jump Bug
+  // ============================================================================
+  // Instagram's DM message list uses `flex-direction: column-reverse` (`scrollTop <= 0`).
+  // On Chromium (especially Windows with native mouse-wheel smooth scrolling), when
+  // older messages prepend above (`scrollHeight` jumps by +4000..+9000px) right in the
+  // middle of an active compositor-thread smooth-scroll animation, Chromium's in-flight
+  // ScrollOffsetAnimationCurve still targets the pre-prepend positive ScrollOffset and
+  // yanks the chat 10–20+ messages upward.
+  //
+  // Fix: intercept vertical wheel scrolling on `column-reverse` DM chat scrollers and
+  // drive smooth scrolling on the main thread directly in bottom-anchored `scrollTop`
+  // coordinates (which stay 100% invariant when older messages prepend above).
+  const dmWheelStates = new WeakMap(); // scroller -> { rafId, targetST, lastInputTs, cancel }
+
+  function findReverseDmScroller(target) {
+    let el = target instanceof Element ? target : null;
+    while (el && el !== document.body && el !== document.documentElement) {
+      const cs = getComputedStyle(el);
+      if (
+        cs.flexDirection === 'column-reverse' &&
+        (cs.overflowY === 'auto' || cs.overflowY === 'scroll') &&
+        el.scrollHeight > el.clientHeight + 2
+      ) {
+        return el;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  function getOrCreateDmWheelState(scroller) {
+    let state = dmWheelStates.get(scroller);
+    if (state) return state;
+
+    state = {
+      rafId: null,
+      targetST: scroller.scrollTop,
+      lastInputTs: 0,
+      cancel() {
+        if (this.rafId !== null) {
+          cancelAnimationFrame(this.rafId);
+          this.rafId = null;
+        }
+        this.targetST = scroller.scrollTop;
+      },
+    };
+
+    const cancelOnManual = () => state.cancel();
+    scroller.addEventListener('pointerdown', cancelOnManual, { passive: true });
+    scroller.addEventListener('touchstart', cancelOnManual, { passive: true });
+    dmWheelStates.set(scroller, state);
+    return state;
+  }
+
+  function normalizeWheelDeltaY(ev, scroller) {
+    let dy = ev.deltaY;
+    if (ev.deltaMode === 1) dy *= 32; // DOM_DELTA_LINE
+    else if (ev.deltaMode === 2) dy *= scroller.clientHeight * 0.85; // DOM_DELTA_PAGE
+    // Clamp absurd single-event spikes so no single wheel tick can jump 10+ messages
+    const maxSingle = Math.max(260, scroller.clientHeight * 0.45);
+    return Math.max(-maxSingle, Math.min(maxSingle, dy));
+  }
+
+  function isPrecisionTrackpadEvent(ev) {
+    // Trackpads emit frequent small non-notched pixel deltas (deltaMode === 0);
+    // discrete Windows mouse wheels typically emit ±100 / ±120 or line-mode deltas.
+    if (ev.deltaMode !== 0) return false;
+    const absY = Math.abs(ev.deltaY);
+    if (absY === 0) return true;
+    const isStandardWheelNotch = absY >= 50 && (absY % 20 === 0 || absY % 25 === 0 || absY === 53);
+    return !isStandardWheelNotch && absY < 60;
+  }
+
+  function onDmChatWheel(ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (Math.abs(ev.deltaY) < 0.5 || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
+    if (ev.defaultPrevented) return;
+    if (document.querySelector('[role="dialog"]')) return;
+
+    const scroller = findReverseDmScroller(ev.target);
+    if (!scroller) return;
+
+    ev.preventDefault();
+
+    const dy = normalizeWheelDeltaY(ev, scroller);
+    const minST = -(scroller.scrollHeight - scroller.clientHeight);
+    const maxST = 0;
+    const clampST = (v) => Math.max(minST, Math.min(maxST, v));
+
+    const state = getOrCreateDmWheelState(scroller);
+    const now = performance.now();
+
+    // Precision trackpads feel best with direct 1:1 immediate scrollTop updates
+    if (isPrecisionTrackpadEvent(ev)) {
+      state.cancel();
+      scroller.scrollTop = clampST(scroller.scrollTop + dy);
+      state.targetST = scroller.scrollTop;
+      state.lastInputTs = now;
+      return;
+    }
+
+    // Discrete mouse wheel: smooth exponential ease-out directly in bottom-anchored
+    // `scrollTop` space (invariant to scrollHeight prepends above!).
+    const currentST = scroller.scrollTop;
+    const base = (state.rafId !== null && now - state.lastInputTs < 220)
+      ? state.targetST
+      : currentST;
+
+    // Cap accumulated lead distance so rapid wheel spins stay controllable & never slingshot
+    const maxLead = Math.max(600, scroller.clientHeight * 1.1);
+    const rawTarget = base + dy;
+    const boundedTarget = Math.max(currentST - maxLead, Math.min(currentST + maxLead, rawTarget));
+    state.targetST = clampST(boundedTarget);
+    state.lastInputTs = now;
+
+    if (state.rafId === null) {
+      let lastFrame = performance.now();
+      const step = (ts) => {
+        if (!scroller.isConnected || document.querySelector('[role="dialog"]')) {
+          state.cancel();
+          return;
+        }
+        const dt = Math.min(40, Math.max(4, ts - lastFrame));
+        lastFrame = ts;
+
+        // Recompute bounds live in case older messages just prepended (scrollHeight grew)
+        const liveMin = -(scroller.scrollHeight - scroller.clientHeight);
+        state.targetST = Math.max(liveMin, Math.min(0, state.targetST));
+
+        const cur = scroller.scrollTop;
+        const diff = state.targetST - cur;
+        if (Math.abs(diff) <= 0.75) {
+          scroller.scrollTop = state.targetST;
+          state.rafId = null;
+          return;
+        }
+
+        // Frame-rate independent smooth decay (~120ms feel, crisp and responsive)
+        const alpha = 1 - Math.exp(-dt / 42);
+        const next = cur + diff * alpha;
+        scroller.scrollTop = next;
+
+        // Stop if hit exact boundary and couldn't move further
+        if (Math.abs(scroller.scrollTop - cur) < 0.05 && Math.abs(diff) > 2) {
+          state.cancel();
+          return;
+        }
+        state.rafId = requestAnimationFrame(step);
+      };
+      state.rafId = requestAnimationFrame(step);
+    }
+  }
+
+  function installDmScrollJumpFix() {
+    window.addEventListener('wheel', onDmChatWheel, { capture: false, passive: false });
+    addCleanup(() => {
+      window.removeEventListener('wheel', onDmChatWheel, false);
+    });
+  }
+
+  // ============================================================================
+  // 6. Unified DOM & Navigation Observer
   // ============================================================================
   let scanTimer = null;
   function scheduleScan() {
@@ -2644,6 +2805,7 @@
   installPortalClickFix();
   installVideoSeeking();
   installChatPopupEnhancements();
+  installDmScrollJumpFix();
   installObservers();
   scheduleScan();
 
