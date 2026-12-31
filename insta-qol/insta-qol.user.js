@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.9.0
+// @version      1.9.1
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, fixes DM chat sudden scroll-up jumps, snaps main reels wheel scrolling, and adds full-resolution HD profile picture viewing.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -591,6 +591,10 @@
       }
       .insta-qol-side-toggle:active {
         transform: scale(0.95);
+      }
+      .insta-qol-side-toggle.is-active {
+        background: rgba(255, 255, 255, 0.2);
+        border-color: rgba(255, 255, 255, 0.44);
       }
       .insta-qol-chat-react {
         pointer-events: auto !important;
@@ -1765,8 +1769,9 @@
 
   const SVG_CHEVRON_UP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
   const SVG_CHEVRON_DOWN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
-  const SVG_CHEVRON_RIGHT = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>';
-  const SVG_CHEVRON_LEFT = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>';
+  const SVG_COMMENT_OUTLINE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.656 17.008a9.993 9.993 0 1 0-3.59 3.615L22 22Z"/></svg>';
+  const SVG_COMMENT_FILLED = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M20.656 17.008a9.993 9.993 0 1 0-3.59 3.615L22 22Z"/></svg>';
+  const SVG_SHARE_NATIVE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.973 20.046 21.77 6.928C22.8 5.195 21.55 3 19.535 3H4.466C2.138 3 .984 5.825 2.646 7.456l4.842 4.752 1.723 7.121c.548 2.266 3.571 2.721 4.762.717Z"/><line x1="7.488" y1="12.208" x2="15.515" y2="7.641"/></svg>';
 
   const COMMENTS_OPEN_STORAGE_KEY = 'insta_qol_comments_open';
   let commentsAnimTimer = null;
@@ -2362,7 +2367,8 @@
     // Unified right-edge rail outside the popup:
     //   1) Sender pill ("Sent by You" / "Sent by Them" / group member name)
     //   2) Chat quick reaction bar
-    //   3) Expand / Collapse comments toggle button
+    //   3) Comment icon button (expand/collapse caption & comments)
+    //   4) Share button (triggers Instagram's native Share dialog)
     // Always stays outside the popup in one consistent place whether comments are open or closed!
     const toggleAnchor = document.createElement('div');
     toggleAnchor.className = 'insta-qol-side-toggle-anchor';
@@ -2380,7 +2386,8 @@
     let toggleBtn = null;
     const syncToggleUi = (commentsOpen) => {
       if (toggleBtn) {
-        toggleBtn.innerHTML = commentsOpen ? SVG_CHEVRON_LEFT : SVG_CHEVRON_RIGHT;
+        toggleBtn.innerHTML = commentsOpen ? SVG_COMMENT_FILLED : SVG_COMMENT_OUTLINE;
+        toggleBtn.classList.toggle('is-active', !!commentsOpen);
         toggleBtn.title = commentsOpen ? 'Hide caption & comments' : 'Show caption & comments';
         toggleBtn.setAttribute('aria-label', toggleBtn.title);
         toggleBtn.setAttribute('aria-expanded', commentsOpen ? 'true' : 'false');
@@ -2404,6 +2411,51 @@
       }
       sideControls.appendChild(toggleBtn);
     }
+
+    const findNativeShareButton = () => {
+      const labeled = dialog.querySelector('svg[aria-label="Share Post"], svg[aria-label="Share"]');
+      if (labeled) {
+        const b = labeled.closest('button, [role="button"]');
+        if (b && !b.closest('[data-insta-qol]')) return b;
+      }
+      const candidates = dialog.querySelectorAll('button, [role="button"]');
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        if (el.closest('[data-insta-qol]')) continue;
+        const fk = getReactPropKey(el, '__reactFiber$');
+        if (!fk) continue;
+        for (let f = el[fk], d = 0; d < 8 && f; d++, f = f.return) {
+          const nm = getFiberName(f);
+          if (nm.includes('PolarisPostFastShareButton') || nm.includes('PolarisShareButton')) {
+            return el;
+          }
+        }
+      }
+      return null;
+    };
+
+    const shareBtn = document.createElement('button');
+    shareBtn.type = 'button';
+    shareBtn.className = 'insta-qol-side-toggle';
+    shareBtn.setAttribute('data-insta-qol', 'side-share');
+    shareBtn.title = 'Share';
+    shareBtn.setAttribute('aria-label', 'Share');
+    shareBtn.innerHTML = SVG_SHARE_NATIVE;
+    shareBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      popover.classList.remove('is-open');
+      const nativeShare = findNativeShareButton();
+      if (nativeShare) {
+        nativeShare.click();
+      } else {
+        showNavToast('Share unavailable for this post');
+      }
+    });
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick']) {
+      shareBtn.addEventListener(type, stopNativePropagation);
+    }
+    sideControls.appendChild(shareBtn);
 
     sideRail.appendChild(sideControls);
     toggleAnchor.appendChild(sideRail);
@@ -4154,8 +4206,9 @@
       return;
     }
 
-    const dialog = document.querySelector('[role="dialog"]');
-    if (!dialog) return;
+    const dialogs = document.querySelectorAll('[role="dialog"]');
+    if (dialogs.length !== 1) return; // Yield to nested dialogs (e.g. Share / More Options)
+    const dialog = dialogs[0];
     if (!findChatModalContext(dialog)) return;
 
     // Never hijack scrolling inside comments, emoji popover, or audio volume control
@@ -4182,8 +4235,8 @@
       return;
     }
 
-    const dialog = document.querySelector('[role="dialog"]');
-    if (!dialog || !findChatModalContext(dialog)) return;
+    const dialogs = document.querySelectorAll('[role="dialog"]');
+    if (dialogs.length !== 1 || !findChatModalContext(dialogs[0])) return;
 
     ev.preventDefault();
     ev.stopImmediatePropagation();
