@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.14.3
+// @version      1.14.4
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, fixes DM chat sudden scroll-up jumps, snaps main reels wheel scrolling, and adds full-resolution HD profile picture viewing.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -569,10 +569,15 @@
       html.insta-qol-live-preview-open [data-insta-qol-live-scroller="1"]::-webkit-scrollbar {
         display: none !important;
       }
-      /* Keep native Instagram emoji pickers / menus / tooltips triggered from the live chat above it */
-      html.insta-qol-live-preview-open div:has(> [role="menu"]),
-      html.insta-qol-live-preview-open div:has(> [role="listbox"]),
-      html.insta-qol-live-preview-open div:has(> [role="dialog"]:not(:has(article))) {
+      /* Keep native Instagram reaction pickers / emoji pickers / menus / tooltips triggered from
+         the live chat cleanly ABOVE the reel modal (z:3), minimap (z:15), and live chat (z:16).
+         (Uses [data-insta-qol-chat-modal="1"] to avoid invalid nested :has() selectors!) */
+      html.insta-qol-live-preview-open div:not([data-insta-qol-live-chat="1"]):not(:has([data-insta-qol-live-chat="1"])):not(:has([data-insta-qol-chat-modal="1"])):has([role="dialog"]:not([data-insta-qol-chat-modal="1"])),
+      html.insta-qol-live-preview-open div:not([data-insta-qol-live-chat="1"]):not(:has([data-insta-qol-live-chat="1"])):not(:has([data-insta-qol-chat-modal="1"])):has([role="menu"]),
+      html.insta-qol-live-preview-open div:not([data-insta-qol-live-chat="1"]):not(:has([data-insta-qol-live-chat="1"])):not(:has([data-insta-qol-chat-modal="1"])):has([role="listbox"]),
+      html.insta-qol-live-preview-open [role="menu"],
+      html.insta-qol-live-preview-open [role="listbox"],
+      html.insta-qol-live-preview-open [role="dialog"]:not([data-insta-qol-chat-modal="1"]) {
         z-index: 40 !important;
       }
       /* Invisible hover bridge spanning the gap between the live chat and the minimap */
@@ -2217,6 +2222,16 @@
     };
   }
 
+  function findChatMediaDialog() {
+    const dlgs = document.querySelectorAll('[role="dialog"]');
+    for (let i = 0; i < dlgs.length; i++) {
+      if (dlgs[i].querySelector('article') && findChatModalContext(dlgs[i])) {
+        return dlgs[i];
+      }
+    }
+    return null;
+  }
+
   function getMessageIdFromDoubleTapFiber(doubleTapFiber) {
     if (!doubleTapFiber) return null;
     let h = doubleTapFiber.memoizedState;
@@ -2954,7 +2969,7 @@
 
       // Tag stacking-context ancestors (z-index !== auto or position: fixed like #scrollview) along
       // box -> body so ONLY liveChatBox rises cleanly above the modal (z-index: 3) on both /direct/ and mini-chat!
-      const dlg = document.querySelector('[role="dialog"]');
+      const dlg = findChatMediaDialog() || document.querySelector('[role="dialog"] article')?.closest?.('[role="dialog"]') || null;
       let anc = box.parentElement;
       while (anc && anc !== document.body && anc !== document.documentElement) {
         if (dlg && anc.contains(dlg)) break;
@@ -3631,6 +3646,7 @@
     };
     document.addEventListener('click', onDocClickClosePopover, true);
 
+    dialog.setAttribute('data-insta-qol-chat-modal', '1');
     mediaCol.setAttribute('data-insta-qol-media-col', '1');
     if (sideCol) sideCol.setAttribute('data-insta-qol-side-col', '1');
 
@@ -3770,6 +3786,7 @@
         toggleAnchor.remove();
         mediaCol.removeAttribute('data-insta-qol-media-col');
         sideCol?.removeAttribute('data-insta-qol-side-col');
+        dialog.removeAttribute('data-insta-qol-chat-modal');
       },
     };
     if (ctx.scroller) {
@@ -3792,7 +3809,7 @@
   }
 
   function scanChatModalUi() {
-    const dialog = document.querySelector('[role="dialog"]');
+    const dialog = findChatMediaDialog();
     if (!dialog || !dialog.isConnected) {
       destroyChatModalUi();
       if (!isNavigatingChatMedia) {
@@ -4470,7 +4487,7 @@
         return;
       }
 
-      const activeDialog = document.querySelector('[role="dialog"]');
+      const activeDialog = findChatMediaDialog();
       if (!activeDialog) return;
       const freshCtx = findChatModalContext(activeDialog) || ctx;
       const runtime = extractXmaRuntime(freshCtx.xmaFiber);
@@ -4517,7 +4534,7 @@
           bgLoadMorePagesForMsg.pages++;
           loadOneOlderChatPage(freshCtx.scroller, freshCtx.boundaryFiber, 3000)
             .then((loaded) => {
-              if (loaded && gen === prefetchGeneration && document.querySelector('[role="dialog"]')) {
+              if (loaded && gen === prefetchGeneration && findChatMediaDialog()) {
                 scheduleAdjacentPrefetch(freshCtx, 30);
               }
             })
@@ -4953,8 +4970,8 @@
 
     btn.click();
     const dlg = await waitForDomCondition(() => {
-      const d = document.querySelector('[role="dialog"]');
-      return d && d.querySelector('article') ? d : null;
+      const a = document.querySelector('[role="dialog"] article');
+      return a ? a.closest('[role="dialog"]') : null;
     }, 1500);
     return dlg;
   }
@@ -5025,7 +5042,7 @@
     const now = performance.now();
     if (isNavigatingChatMedia || now - lastChatNavTime < 60) return;
 
-    const dialog = document.querySelector('[role="dialog"]');
+    const dialog = findChatMediaDialog();
     const ctx = findChatModalContext(dialog);
     if (!ctx || !ctx.scroller) return;
 
@@ -5124,7 +5141,7 @@
     document.body.appendChild(steadyBackdrop);
 
     const syncBackdrop = () => {
-      const hasDlg = !!document.querySelector('[role="dialog"]');
+      const hasDlg = !!document.querySelector('[role="dialog"] article');
       steadyBackdrop.style.display = hasDlg ? 'none' : 'block';
     };
     const backdropMo = new MutationObserver(syncBackdrop);
@@ -5244,7 +5261,7 @@
       const closeBtn = findModalCloseButton(dialog);
       if (closeBtn) closeBtn.click();
       await waitForDomCondition(
-        () => !document.querySelector('[role="dialog"]'),
+        () => !document.querySelector('[role="dialog"] article'),
         400
       );
 
@@ -5497,7 +5514,7 @@
       setTimeout(healRows, 320);
       scheduleScan();
       // Immediately advance the 2–3 ahead preload window for the newly opened popup!
-      const curDlg = document.querySelector('[role="dialog"]');
+      const curDlg = findChatMediaDialog();
       const nextCtx = curDlg ? findChatModalContext(curDlg) : null;
       if (nextCtx) scheduleAdjacentPrefetch(nextCtx, 10);
     }
@@ -5601,8 +5618,7 @@
   function shouldSuppressBackgroundFeedVideos() {
     if (isNavigatingChatMedia) return true;
     if (activeChatModalUi && activeChatModalUi.dialog?.isConnected) return true;
-    const dlg = document.querySelector('[role="dialog"]');
-    return !!(dlg && findChatModalContext(dlg));
+    return !!findChatMediaDialog();
   }
 
   function pauseBackgroundFeedVideos() {
