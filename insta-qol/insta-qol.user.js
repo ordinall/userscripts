@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.14.2
+// @version      1.14.3
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, fixes DM chat sudden scroll-up jumps, snaps main reels wheel scrolling, and adds full-resolution HD profile picture viewing.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -2355,13 +2355,17 @@
 
   function isRowDehydrated(rowEl) {
     const vis = rowEl.querySelector('div[style*="opacity"]');
-    return !!(vis && vis.style.opacity === '0');
+    if (!vis) return false;
+    return vis.style.opacity === '0' || vis.childElementCount === 0;
   }
 
-  function hydrateVisibilityAwareRow(rowEl) {
-    if (!rowEl || !rowEl.isConnected) return false;
-    const visDiv = rowEl.querySelector('div[style*="opacity: 0"]') || rowEl.querySelector('div[style*="opacity"]');
-    if (!visDiv) return false;
+  const lastRowHydrateTs = new WeakMap();
+
+  function dispatchVisibilityAwareShow(visDiv, force = false) {
+    if (!visDiv || !visDiv.isConnected) return false;
+    if (visDiv.style.opacity !== '0' && visDiv.childElementCount > 0) return false;
+    const now = performance.now();
+    if (!force && now - (lastRowHydrateTs.get(visDiv) || 0) < 120) return false;
     const fk = getReactPropKey(visDiv, '__reactFiber$');
     if (!fk) return false;
     let visFib = null;
@@ -2372,13 +2376,19 @@
       }
     }
     if (!visFib) return false;
+    // IGDVisibilityAware declares 3 boolean useState hooks in order:
+    // [0] isPinned, [1] isVisible, [2] isHidden.
+    // Note: visDiv[__reactFiber$] can point to the stale `alternate` fiber whose memoizedState
+    // is outdated, while `st.queue.dispatch` is shared across current & alternate — so trust
+    // the live DOM state (opacity === '0' || childElementCount === 0) instead of memoizedState!
     const boolHooks = [];
     for (let st = visFib.memoizedState, k = 0; st && k < 12; st = st.next, k++) {
       if (typeof st.memoizedState === 'boolean' && typeof st.queue?.dispatch === 'function') {
         boolHooks.push(st);
       }
     }
-    if (boolHooks.length >= 3 && boolHooks[1].memoizedState === false) {
+    if (boolHooks.length >= 3) {
+      lastRowHydrateTs.set(visDiv, now);
       try {
         boolHooks[1].queue.dispatch(true);
         boolHooks[2].queue.dispatch(false);
@@ -2386,6 +2396,12 @@
       } catch {}
     }
     return false;
+  }
+
+  function hydrateVisibilityAwareRow(rowEl) {
+    if (!rowEl || !rowEl.isConnected) return false;
+    const visDiv = rowEl.querySelector('div[style*="opacity"]');
+    return visDiv ? dispatchVisibilityAwareShow(visDiv, true) : false;
   }
 
   function findLiveChatContainer(scroller) {
@@ -2659,8 +2675,54 @@
       return false;
     };
 
+    let liveVisMo = null;
+    let liveVisHealRaf = null;
+    const stopLiveVisObserver = () => {
+      if (liveVisMo) {
+        try { liveVisMo.disconnect(); } catch {}
+        liveVisMo = null;
+      }
+      if (liveVisHealRaf !== null) {
+        cancelAnimationFrame(liveVisHealRaf);
+        liveVisHealRaf = null;
+      }
+    };
+    const startLiveVisObserver = () => {
+      stopLiveVisObserver();
+      if (!shell.popupOpen || !shell.liveScroller?.isConnected) return;
+      const sc = shell.liveScroller;
+      liveVisMo = new MutationObserver((mutations) => {
+        if (!shell.popupOpen || !sc.isConnected) return;
+        let needsHeal = false;
+        for (let i = 0; i < mutations.length; i++) {
+          const m = mutations[i];
+          if (m.type === 'attributes') {
+            const t = m.target;
+            if (t instanceof HTMLElement && t.style.opacity === '0') {
+              needsHeal = true;
+              break;
+            }
+          } else if (m.type === 'childList' && m.removedNodes.length > 0) {
+            const t = m.target;
+            if (t instanceof HTMLElement && t.childElementCount === 0 && t.style.opacity !== '') {
+              needsHeal = true;
+              break;
+            }
+          }
+        }
+        if (needsHeal && liveVisHealRaf === null) {
+          liveVisHealRaf = requestAnimationFrame(() => {
+            liveVisHealRaf = null;
+            if (shell.popupOpen) syncLiveRowsAnchored();
+          });
+        }
+      });
+      liveVisMo.observe(sc, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+    };
+
     const closeLivePreview = () => {
       clearTimeout(shell.popupHideTimer);
+      stopLiveVisObserver();
       shell.popupOpen = false;
       shell.pointerInLiveChat = false;
       shell.pointerInBridge = false;
@@ -2772,20 +2834,10 @@
     shell.updateConnector = updateConnector;
 
     // Attach listeners to Instagram's REAL live chat box & scroller
-    const onLiveEnter = () => {
-      shell.pointerInLiveChat = true;
-      clearTimeout(shell.popupHideTimer);
-      if (shell.popupOpen) updateConnector();
-    };
-    const onLiveLeave = () => {
-      shell.pointerInLiveChat = false;
-      schedulePopupClose();
-    };
-    const onLiveScroll = () => {
-      if (!shell.popupOpen || !shell.liveScroller) return;
+    let liveSyncFollowupTimer = null;
+    const syncLiveRowsAnchored = () => {
+      if (!shell.popupOpen || !shell.liveScroller?.isConnected) return;
       const sc = shell.liveScroller;
-      // Anchor a currently visible row before hydrating so expanding dehydrated rows below
-      // in column-reverse can NEVER yank the zoomed live chat viewport upward!
       const sr = sc.getBoundingClientRect();
       let anchorRow = null;
       let anchorTop = 0;
@@ -2814,6 +2866,22 @@
         });
       }
       updateConnector();
+    };
+
+    const onLiveEnter = () => {
+      shell.pointerInLiveChat = true;
+      clearTimeout(shell.popupHideTimer);
+      if (shell.popupOpen) syncLiveRowsAnchored();
+    };
+    const onLiveLeave = () => {
+      shell.pointerInLiveChat = false;
+      schedulePopupClose();
+    };
+    const onLiveScroll = () => {
+      if (!shell.popupOpen || !shell.liveScroller) return;
+      syncLiveRowsAnchored();
+      clearTimeout(liveSyncFollowupTimer);
+      liveSyncFollowupTimer = setTimeout(syncLiveRowsAnchored, 160);
     };
     // When clicking a reel/post card inside the live chat while our modal is open,
     // cleanly switch our modal to that reel instead of stacking a second dialog!
@@ -2854,6 +2922,8 @@
     };
 
     const detachLiveChat = () => {
+      clearTimeout(liveSyncFollowupTimer);
+      stopLiveVisObserver();
       if (shell.liveChatBox) {
         shell.liveChatBox.removeEventListener('pointerenter', onLiveEnter);
         shell.liveChatBox.removeEventListener('pointerleave', onLiveLeave);
@@ -3018,12 +3088,14 @@
       shell.popupOpen = true;
       document.documentElement.classList.add('insta-qol-live-preview-open');
       if (!wasOpen) {
+        startLiveVisObserver();
         const activeInfo = shell.activeMediaIdx !== -1 ? shell.mediaEntries[shell.activeMediaIdx] : null;
         snapLiveChatToMinimapPoint(mid || activeInfo?.msgId || null, clientY);
       } else if (!shell.pointerInLiveChat && !shell.pointerInBridge) {
         snapLiveChatToMinimapPoint(mid, clientY);
       }
     };
+    shell.syncLiveRowsAnchored = syncLiveRowsAnchored;
 
     const schedulePopupClose = () => {
       clearTimeout(shell.popupHideTimer);
@@ -4206,42 +4278,18 @@
 
     // When a modal ([role="dialog"]) is open, Instagram's HiddenSubtreePassiveContext sets
     // hiddenOrBackgrounded=true, causing IGDVisibilityAware's IntersectionObserver callback
-    // to drop every intersection update while we scroll the chat scroller behind the modal.
-    // Re-sync any IGDVisibilityAware row currently inside the visible viewport stuck at opacity: 0.
+    // to drop updates while scrolling — and queued idle callbacks from brief modal transitions
+    // can also leave a row stuck with opacity: 1 + isHidden: true (0px height, empty innerHTML).
+    // Re-sync any IGDVisibilityAware row inside the visible viewport that is hidden OR collapsed!
     let fixed = 0;
-    const divs = scroller.querySelectorAll('div[style*="opacity: 0"]');
+    const divs = scroller.querySelectorAll('div[style*="opacity"]');
     for (let i = 0; i < divs.length; i++) {
       const d = divs[i];
-      if (d.style.opacity !== '0') continue;
+      if (d.style.opacity !== '0' && d.childElementCount > 0) continue;
       const r = d.getBoundingClientRect();
-      if (r.height < 2 || r.bottom < sr.top - 180 || r.top > sr.bottom + 180) continue;
-
-      const fk = getReactPropKey(d, '__reactFiber$');
-      if (!fk) continue;
-      let visFib = null;
-      for (let f = d[fk]?.return, depth = 0; f && depth < 4; f = f.return, depth++) {
-        if (getFiberName(f).includes('IGDVisibilityAware')) {
-          visFib = f;
-          break;
-        }
-      }
-      if (!visFib) continue;
-
-      // IGDVisibilityAware declares exactly 3 boolean useState hooks in order:
-      // [0] isPinned, [1] isVisible, [2] isHidden
-      const boolHooks = [];
-      for (let st = visFib.memoizedState, k = 0; st && k < 12; st = st.next, k++) {
-        if (typeof st.memoizedState === 'boolean' && typeof st.queue?.dispatch === 'function') {
-          boolHooks.push(st);
-        }
-      }
-      if (boolHooks.length >= 3 && boolHooks[1].memoizedState === false) {
-        try {
-          boolHooks[1].queue.dispatch(true);
-          boolHooks[2].queue.dispatch(false);
-          fixed++;
-        } catch {}
-      }
+      // Collapsed 0px-height rows still have full chat width (r.width > 20); only skip display:none (width < 2)
+      if (r.width < 2 || r.bottom < sr.top - 220 || r.top > sr.bottom + 220) continue;
+      if (dispatchVisibilityAwareShow(d, false)) fixed++;
     }
     return fixed;
   }
@@ -5440,8 +5488,13 @@
       ghostObj?.stage?.remove();
       lastChatNavTime = performance.now();
       isNavigatingChatMedia = false;
-      syncVisibleChatRows(scroller);
-      setTimeout(() => syncVisibleChatRows(scroller), 90);
+      const healRows = () => {
+        if (chatMinimapShell?.popupOpen) chatMinimapShell.syncLiveRowsAnchored?.();
+        else syncVisibleChatRows(scroller);
+      };
+      healRows();
+      setTimeout(healRows, 90);
+      setTimeout(healRows, 320);
       scheduleScan();
       // Immediately advance the 2–3 ahead preload window for the newly opened popup!
       const curDlg = document.querySelector('[role="dialog"]');
