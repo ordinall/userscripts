@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.4.0
+// @version      1.6.0
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, and fixes Instagram DM chat's sudden scroll-up jump bug.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -462,6 +462,205 @@
         margin: 0 !important;
         pointer-events: none !important;
         will-change: transform;
+      }
+      /* Sender indicator pill (never covers reel content — docks outside left when collapsed, inline in Chat bar when expanded) */
+      .insta-qol-sender-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 150px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(24, 24, 26, 0.84);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        color: #f5f5f5;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        font-size: 11.5px;
+        font-weight: 500;
+        line-height: 1.2;
+        letter-spacing: 0.01em;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+        user-select: none;
+        -webkit-user-select: none;
+        pointer-events: auto !important;
+        cursor: default;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .insta-qol-sender-pill.is-inline {
+        padding: 3px 8px;
+        font-size: 11px;
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.14);
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+      .insta-qol-sender-pill.is-you {
+        background: rgba(0, 149, 246, 0.24);
+        border-color: rgba(88, 184, 255, 0.48);
+      }
+      .insta-qol-sender-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #a8a8a8;
+        flex-shrink: 0;
+      }
+      .insta-qol-sender-pill.is-you .insta-qol-sender-dot {
+        background: #4cb5ff;
+      }
+      .insta-qol-sender-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      /* Zero-width anchors on the popup flex row so media stays pixel-exact centered */
+      .insta-qol-side-toggle-anchor {
+        position: relative;
+        width: 0 !important;
+        min-width: 0 !important;
+        flex: 0 0 0px !important;
+        align-self: center;
+        overflow: visible !important;
+        order: 10;
+        z-index: 25;
+        pointer-events: none;
+      }
+      .insta-qol-side-toggle {
+        position: absolute;
+        left: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 30px;
+        height: 54px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 999px;
+        background: rgba(24, 24, 26, 0.86);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        padding: 0;
+        pointer-events: auto !important;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+        transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+      }
+      .insta-qol-side-toggle:hover {
+        background: rgba(46, 46, 52, 0.96);
+        border-color: rgba(255, 255, 255, 0.34);
+        transform: translateY(-50%) scale(1.06);
+      }
+      .insta-qol-side-toggle:active {
+        transform: translateY(-50%) scale(0.95);
+      }
+      /* Left-edge floating dock (sender pill + Chat reactions when comments sidebar is collapsed) */
+      .insta-qol-left-dock-anchor {
+        position: relative;
+        width: 0 !important;
+        min-width: 0 !important;
+        flex: 0 0 0px !important;
+        align-self: center;
+        overflow: visible !important;
+        order: -1;
+        z-index: 25;
+        display: none;
+        pointer-events: none;
+      }
+      html.insta-qol-in-chat-modal.insta-qol-comments-collapsed .insta-qol-left-dock-anchor {
+        display: block;
+      }
+      .insta-qol-left-dock-stack {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 10px;
+        pointer-events: none;
+      }
+      .insta-qol-chat-react {
+        pointer-events: auto !important;
+      }
+      .insta-qol-emoji-popover {
+        pointer-events: auto !important;
+      }
+      .insta-qol-chat-react.is-floating {
+        position: relative;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 8px 6px;
+        border-radius: 999px;
+        background: rgba(24, 24, 26, 0.84);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+        pointer-events: auto !important;
+      }
+      .insta-qol-chat-react.is-floating .insta-qol-chat-react-left {
+        flex-direction: column;
+        gap: 3px;
+      }
+      .insta-qol-chat-react.is-floating .insta-qol-chat-react-label {
+        margin-right: 0;
+        margin-bottom: 2px;
+        font-size: 9px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .insta-qol-chat-react.is-floating .insta-qol-emoji-more {
+        margin-left: 0;
+        margin-top: 2px;
+      }
+      .insta-qol-chat-react.is-floating .insta-qol-chat-react-badges {
+        flex-direction: column;
+        gap: 3px;
+        margin-top: 2px;
+      }
+      .insta-qol-chat-react.is-floating .insta-qol-emoji-popover {
+        left: calc(100% + 10px);
+        top: 50%;
+        transform: translateY(-50%);
+      }
+      /* Collapsible Caption & Comments Sidebar (applies on Frame 0 so scrolling never flashes) */
+      html.insta-qol-in-chat-modal.insta-qol-comments-collapsed [role="dialog"] article > div > div:nth-child(2):not([data-insta-qol]),
+      html.insta-qol-in-chat-modal.insta-qol-comments-collapsed [data-insta-qol-side-col="1"] {
+        flex: 0 0 0px !important;
+        width: 0px !important;
+        min-width: 0px !important;
+        max-width: 0px !important;
+        opacity: 0 !important;
+        overflow: hidden !important;
+        pointer-events: none !important;
+        border-width: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      html.insta-qol-in-chat-modal.insta-qol-comments-collapsed [role="dialog"] article > div > div:first-child:not([data-insta-qol]),
+      html.insta-qol-in-chat-modal.insta-qol-comments-collapsed [data-insta-qol-media-col="1"] {
+        border-radius: 16px !important;
+      }
+      /* Smooth width & centering transition ONLY when user clicks the toggle button */
+      html.insta-qol-comments-animating [role="dialog"] article > div > div:nth-child(2):not([data-insta-qol]),
+      html.insta-qol-comments-animating [data-insta-qol-side-col="1"] {
+        transition: flex-basis 240ms cubic-bezier(0.22, 1, 0.36, 1),
+                    max-width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+                    min-width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+                    opacity 170ms ease !important;
+      }
+      html.insta-qol-comments-animating [role="dialog"] article > div > div:first-child:not([data-insta-qol]),
+      html.insta-qol-comments-animating [data-insta-qol-media-col="1"] {
+        transition: border-radius 220ms ease !important;
       }
       @keyframes insta-qol-bounce-up {
         0%, 100% { transform: translate3d(0, 0, 0); }
@@ -1510,6 +1709,40 @@
 
   const SVG_CHEVRON_UP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
   const SVG_CHEVRON_DOWN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+  const SVG_CHEVRON_RIGHT = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>';
+  const SVG_CHEVRON_LEFT = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>';
+
+  const COMMENTS_OPEN_STORAGE_KEY = 'insta_qol_comments_open';
+  let commentsAnimTimer = null;
+
+  function getSavedCommentsOpen() {
+    try {
+      return localStorage.getItem(COMMENTS_OPEN_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function setSavedCommentsOpen(isOpen, animate = false) {
+    try {
+      localStorage.setItem(COMMENTS_OPEN_STORAGE_KEY, isOpen ? '1' : '0');
+    } catch {}
+    const root = document.documentElement;
+    if (animate) {
+      root.classList.add('insta-qol-comments-animating');
+      clearTimeout(commentsAnimTimer);
+      commentsAnimTimer = setTimeout(() => {
+        root.classList.remove('insta-qol-comments-animating');
+      }, 270);
+    }
+    root.classList.toggle('insta-qol-comments-collapsed', !isOpen);
+  }
+
+  function syncCommentsCollapseClass(inChatModal) {
+    const root = document.documentElement;
+    root.classList.toggle('insta-qol-in-chat-modal', !!inChatModal);
+    root.classList.toggle('insta-qol-comments-collapsed', !getSavedCommentsOpen());
+  }
 
   function getFiberName(f) {
     if (!f || !f.type) return '';
@@ -1547,14 +1780,59 @@
     return emoji === '❤' ? '❤️' : emoji;
   }
 
+  function codePointsToEmoji(cp) {
+    if (!cp) return '';
+    if (typeof cp === 'string') return normalizeEmojiDisplay(cp);
+    if (!Array.isArray(cp) || !cp.length) return '';
+    const emojiFormat = safeRequire('EmojiFormat.bs');
+    if (emojiFormat && typeof emojiFormat.codeArrayToUnicode === 'function') {
+      try { return normalizeEmojiDisplay(emojiFormat.codeArrayToUnicode(cp)); } catch {}
+    }
+    try { return normalizeEmojiDisplay(String.fromCodePoint(...cp)); } catch { return ''; }
+  }
+
   function getQuickReactionEmojis() {
     const igdEmoji = safeRequire('IGDEmojiUtils');
-    const emojiFormat = safeRequire('EmojiFormat.bs');
-    if (igdEmoji && emojiFormat && typeof igdEmoji.getDefaultReactions === 'function') {
+
+    // 1. User's configured custom DM quick reactions (`igd_custom_reactions` in localStorage)
+    try {
+      const storageKey = igdEmoji?.REACTIONS_STORAGE_KEY || 'igd_custom_reactions';
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length) {
+          const list = parsed.map(codePointsToEmoji).filter(Boolean);
+          if (list.length) return list.slice(0, 6);
+        }
+      }
+    } catch {}
+
+    // 2. Fallback: per-account synced reaction tray (`igd_reaction_emoji_sync_*`)
+    try {
+      let bestTray = null;
+      let bestTs = -1;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !k.startsWith('igd_reaction_emoji_sync_')) continue;
+        const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+        if (Array.isArray(parsed?.tray) && parsed.tray.length) {
+          const ts = Number(parsed.updatedAtMs || 0);
+          if (ts >= bestTs) {
+            bestTs = ts;
+            bestTray = parsed.tray;
+          }
+        }
+      }
+      if (bestTray) {
+        const list = bestTray.map(codePointsToEmoji).filter(Boolean);
+        if (list.length) return list.slice(0, 6);
+      }
+    } catch {}
+
+    // 3. Fallback: Instagram's default quick reactions
+    if (igdEmoji && typeof igdEmoji.getDefaultReactions === 'function') {
       try {
-        const list = igdEmoji.getDefaultReactions()
-          .map((cp) => normalizeEmojiDisplay(emojiFormat.codeArrayToUnicode(cp)))
-          .filter(Boolean);
+        const list = igdEmoji.getDefaultReactions().map(codePointsToEmoji).filter(Boolean);
         if (list.length) return list.slice(0, 6);
       } catch {}
     }
@@ -1563,14 +1841,18 @@
 
   function getRecentReactionEmojis() {
     const igdEmoji = safeRequire('IGDEmojiUtils');
-    const emojiFormat = safeRequire('EmojiFormat.bs');
-    if (igdEmoji && emojiFormat && typeof igdEmoji.getRecentlyUsedEmojis === 'function') {
+    if (igdEmoji && typeof igdEmoji.getRecentlyUsedEmojis === 'function') {
       try {
-        return igdEmoji.getRecentlyUsedEmojis()
-          .map((cp) => normalizeEmojiDisplay(emojiFormat.codeArrayToUnicode(cp)))
-          .filter(Boolean);
+        return igdEmoji.getRecentlyUsedEmojis().map(codePointsToEmoji).filter(Boolean);
       } catch {}
     }
+    try {
+      const raw = localStorage.getItem('igd_recent_emojis');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.map(codePointsToEmoji).filter(Boolean);
+      }
+    } catch {}
     return [];
   }
 
@@ -1584,6 +1866,9 @@
     let doubleTapFiber = null;
     let boundaryFiber = null;
     let originBtn = null;
+    let outgoing = null;
+    let msgRefId = null;
+    let threadRefId = null;
 
     for (let i = 0; i < 160 && f; i++, f = f.return) {
       const name = getFiberName(f);
@@ -1595,6 +1880,29 @@
       }
       if (!doubleTapFiber && name.includes('IGDDoubleTappableMessageContainerOffMsys')) {
         doubleTapFiber = f;
+      }
+      if (
+        name.includes('IGDMessageListXMAMessageOffMsys') ||
+        name.includes('IGDMessageListPortraitXMAOffMsys') ||
+        name.includes('IGDMessageListStandardXMAOffMsys')
+      ) {
+        if (outgoing === null && typeof f.memoizedProps?.outgoing === 'boolean') {
+          outgoing = f.memoizedProps.outgoing;
+        }
+        if (!msgRefId && f.memoizedProps?.slideMessageRef?.__id) {
+          msgRefId = f.memoizedProps.slideMessageRef.__id;
+        }
+        if (!threadRefId && f.memoizedProps?.viewerThreadRef?.__id) {
+          threadRefId = f.memoizedProps.viewerThreadRef.__id;
+        }
+      }
+      if (name.includes('IGDMessageListRowOffMsys')) {
+        if (!msgRefId && f.memoizedProps?.currentMessageRef?.__id) {
+          msgRefId = f.memoizedProps.currentMessageRef.__id;
+        }
+        if (!threadRefId && f.memoizedProps?.viewerThreadRef?.__id) {
+          threadRefId = f.memoizedProps.viewerThreadRef.__id;
+        }
       }
       if (!boundaryFiber && name.includes('IGDMessageListBoundaryScrollTriggers')) {
         boundaryFiber = f;
@@ -1618,6 +1926,51 @@
       }
     }
 
+    // Resolve sender info ("You" / "Them" / group member name) from Relay
+    let senderInfo = null;
+    try {
+      const { relayEnv } = extractXmaRuntime(xmaFiber);
+      const source = relayEnv?.getStore?.()?.getSource?.();
+      const msgRec = source && msgRefId ? source.get(msgRefId) : null;
+      const threadRec = source && threadRefId ? source.get(threadRefId) : null;
+      const senderRec = source && msgRec?.sender?.__ref ? source.get(msgRec.sender.__ref) : null;
+      const userDict = source && senderRec?.user_dict?.__ref ? source.get(senderRec.user_dict.__ref) : null;
+
+      const isGroup = Boolean(threadRec?.is_group) || (threadRec?.users?.__refs?.length || 0) > 1;
+      let isOutgoing = outgoing;
+      if (isOutgoing === null && senderRec?.igid && threadRec?.viewer_id) {
+        isOutgoing = String(senderRec.igid) === String(threadRec.viewer_id);
+      }
+      const fullName = senderRec?.name || userDict?.full_name || userDict?.username || null;
+      const username = userDict?.username || null;
+
+      if (isOutgoing === true) {
+        senderInfo = {
+          isOutgoing: true,
+          isGroup,
+          label: 'Sent by You',
+          tooltip: 'Sent by you in this chat',
+        };
+      } else if (isOutgoing === false) {
+        if (isGroup) {
+          const displayName = fullName || username || 'Member';
+          senderInfo = {
+            isOutgoing: false,
+            isGroup: true,
+            label: `Sent by ${displayName}`,
+            tooltip: username && displayName !== username ? `Sent by ${displayName} (@${username})` : `Sent by ${displayName}`,
+          };
+        } else {
+          senderInfo = {
+            isOutgoing: false,
+            isGroup: false,
+            label: 'Sent by Them',
+            tooltip: fullName ? `Sent by ${fullName}` : 'Sent by them in this chat',
+          };
+        }
+      }
+    } catch {}
+
     const xmaProps = xmaFiber?.memoizedProps || null;
     const msgId = getMessageIdFromDoubleTapFiber(doubleTapFiber);
     return {
@@ -1628,6 +1981,7 @@
       originBtn,
       scroller,
       msgId,
+      senderInfo,
       shortCode: xmaProps?.shortCode || null,
       targetId: xmaProps?.targetId || null,
       timestampMs: xmaProps?.sharedInThread?.timestampMs ?? null,
@@ -1926,7 +2280,108 @@
     };
     document.addEventListener('click', onDocClickClosePopover, true);
 
-    insertParent.insertBefore(bar, likeSection);
+    // Identify the 2-column row inside <article> (mediaCol + sideCol) for sender pill & collapse toggle
+    const row = article.firstElementChild;
+    const mediaCol = row?.children?.[0] || null;
+    const sideCol = row?.children?.[1] || null;
+    if (mediaCol) mediaCol.setAttribute('data-insta-qol-media-col', '1');
+    if (sideCol) sideCol.setAttribute('data-insta-qol-side-col', '1');
+
+    // Sender indicator pill ("Sent by You" / "Sent by Them" / "Sent by <Name>" in group chats)
+    // Placed outside the reel (left dock when collapsed, inline inside Chat bar when expanded) so it NEVER covers reel content!
+    let senderPill = null;
+    if (ctx.senderInfo?.label) {
+      senderPill = document.createElement('div');
+      senderPill.className = `insta-qol-sender-pill${ctx.senderInfo.isOutgoing ? ' is-you' : ''}`;
+      senderPill.setAttribute('data-insta-qol', 'sender-pill');
+      senderPill.title = ctx.senderInfo.tooltip || ctx.senderInfo.label;
+
+      const dot = document.createElement('span');
+      dot.className = 'insta-qol-sender-dot';
+      const txt = document.createElement('span');
+      txt.className = 'insta-qol-sender-text';
+      txt.textContent = ctx.senderInfo.label;
+      senderPill.append(dot, txt);
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) {
+        senderPill.addEventListener(type, stopNativePropagation);
+      }
+    }
+
+    // Left-edge floating dock (sender pill + Chat reactions when comments sidebar is collapsed)
+    let leftDockAnchor = null;
+    let leftDockStack = null;
+    let toggleAnchor = null;
+    let toggleBtn = null;
+
+    const placeReactionBar = (commentsOpen) => {
+      popover.classList.remove('is-open');
+      if (commentsOpen || !leftDockStack) {
+        bar.classList.remove('is-floating');
+        if (bar.parentElement !== insertParent && likeSection.isConnected) {
+          insertParent.insertBefore(bar, likeSection);
+        }
+        if (senderPill) {
+          senderPill.classList.add('is-inline');
+          if (senderPill.parentElement !== bar) {
+            bar.insertBefore(senderPill, badges);
+          }
+        }
+      } else {
+        bar.classList.add('is-floating');
+        if (senderPill) {
+          senderPill.classList.remove('is-inline');
+          if (senderPill.parentElement !== leftDockStack) {
+            leftDockStack.insertBefore(senderPill, leftDockStack.firstChild);
+          }
+        }
+        if (bar.parentElement !== leftDockStack) {
+          leftDockStack.appendChild(bar);
+        }
+      }
+    };
+
+    const syncToggleUi = (commentsOpen) => {
+      if (toggleBtn) {
+        toggleBtn.innerHTML = commentsOpen ? SVG_CHEVRON_LEFT : SVG_CHEVRON_RIGHT;
+        toggleBtn.title = commentsOpen ? 'Hide caption & comments' : 'Show caption & comments';
+        toggleBtn.setAttribute('aria-label', toggleBtn.title);
+        toggleBtn.setAttribute('aria-expanded', commentsOpen ? 'true' : 'false');
+      }
+      placeReactionBar(commentsOpen);
+    };
+
+    if (row && mediaCol && sideCol) {
+      leftDockAnchor = document.createElement('div');
+      leftDockAnchor.className = 'insta-qol-left-dock-anchor';
+      leftDockAnchor.setAttribute('data-insta-qol', 'left-dock-anchor');
+
+      leftDockStack = document.createElement('div');
+      leftDockStack.className = 'insta-qol-left-dock-stack';
+      leftDockAnchor.appendChild(leftDockStack);
+
+      toggleAnchor = document.createElement('div');
+      toggleAnchor.className = 'insta-qol-side-toggle-anchor';
+      toggleAnchor.setAttribute('data-insta-qol', 'side-toggle-anchor');
+
+      toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'insta-qol-side-toggle';
+      toggleBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const nextOpen = !getSavedCommentsOpen();
+        setSavedCommentsOpen(nextOpen, true);
+        syncToggleUi(nextOpen);
+      });
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick']) {
+        toggleBtn.addEventListener(type, stopNativePropagation);
+      }
+      toggleAnchor.appendChild(toggleBtn);
+      row.append(leftDockAnchor, toggleAnchor);
+    }
+
+    syncCommentsCollapseClass(true);
+    syncToggleUi(getSavedCommentsOpen());
     refreshState();
 
     // Floating up/down arrows on the modal backdrop for scrollable chat media
@@ -1971,6 +2426,11 @@
         document.removeEventListener('click', onDocClickClosePopover, true);
         bar.remove();
         nav.remove();
+        senderPill?.remove();
+        leftDockAnchor?.remove();
+        toggleAnchor?.remove();
+        mediaCol?.removeAttribute('data-insta-qol-media-col');
+        sideCol?.removeAttribute('data-insta-qol-side-col');
       },
     };
   }
@@ -1979,6 +2439,9 @@
     const dialog = document.querySelector('[role="dialog"]');
     if (!dialog || !dialog.isConnected) {
       destroyChatModalUi();
+      if (!isNavigatingChatMedia) {
+        syncCommentsCollapseClass(false);
+      }
       return;
     }
 
@@ -1987,8 +2450,13 @@
       if (activeChatModalUi && activeChatModalUi.dialog !== dialog) {
         destroyChatModalUi();
       }
+      if (!isNavigatingChatMedia) {
+        syncCommentsCollapseClass(false);
+      }
       return;
     }
+
+    syncCommentsCollapseClass(true);
 
     if (activeChatModalUi && activeChatModalUi.dialog === dialog && activeChatModalUi.bar.isConnected) {
       activeChatModalUi.refreshState();
@@ -1999,12 +2467,36 @@
     scheduleAdjacentPrefetch(ctx);
   }
 
-  // --- Preloading Adjacent Chat Reels & Posts ---
-  const prefetchedShortCodes = new Set();
-  let prefetchTimer = null;
+  // --- Preloading 2–3 Adjacent Chat Reels & Posts (GraphQL + DASH + Images + Audio) ---
+  const PRELOAD_OLDER_COUNT = 3;
+  const PRELOAD_NEWER_COUNT = 2;
+  const PRELOAD_MAX_IMAGES = 12;
+  const PRELOAD_MAX_AUDIO = 4;
+  const PRELOAD_MAX_DASH = 8;
 
-  function findPrefetchPostFn(xmaFiber) {
-    if (!xmaFiber) return null;
+  const preloadedImages = new Map(); // url -> HTMLImageElement (LRU)
+  const preloadedAudios = new Map(); // url -> HTMLAudioElement (LRU)
+  const preloadedCoverUrls = new Map(); // shortCode -> full-res cover URL
+  const preloadedDashIds = []; // FIFO of cleanIds we added to CometDASHPrefetchCacheManager
+  const inFlightPreloads = new Set(); // cleanIds currently preloading
+  let prefetchTimer = null;
+  let prefetchStaggerTimers = [];
+  let prefetchGeneration = 0;
+  let lastBgLoadMoreTs = 0;
+  let bgLoadMorePagesForMsg = { msgId: null, pages: 0 };
+
+  function clearPrefetchTimers() {
+    clearTimeout(prefetchTimer);
+    prefetchTimer = null;
+    for (const id of prefetchStaggerTimers) clearTimeout(id);
+    prefetchStaggerTimers = [];
+  }
+
+  function extractXmaRuntime(xmaFiber) {
+    if (!xmaFiber) return { store: null, relayEnv: null, prefetchFn: null };
+    let store = null;
+    let relayEnv = null;
+    let prefetchFn = null;
     const candidates = [xmaFiber, xmaFiber.alternate].filter(Boolean);
     for (const fib of candidates) {
       const mc = fib.updateQueue?.memoCache?.data;
@@ -2014,55 +2506,484 @@
         if (!Array.isArray(slot)) continue;
         for (let j = 0; j < slot.length; j++) {
           const item = slot[j];
+          if (!item) continue;
+          if (!store && typeof item === 'object' && typeof item.getState === 'function' && typeof item.dispatch === 'function') {
+            store = item;
+          }
+          if (!relayEnv && typeof item === 'object' && typeof item.getStore === 'function') {
+            relayEnv = item;
+          }
           if (
+            !prefetchFn &&
             Array.isArray(item) &&
             item.length === 5 &&
             typeof item[1] === 'function' &&
             typeof item[2] === 'function' &&
             typeof item[3] === 'function'
           ) {
-            return item[3];
+            prefetchFn = item[3];
+          }
+        }
+      }
+      if (store && relayEnv && prefetchFn) break;
+    }
+    return { store, relayEnv, prefetchFn };
+  }
+
+  function findLiveBoundaryProps(scroller, fallbackFiber) {
+    const pickBest = (fib) => {
+      if (!fib) return null;
+      const a = fib.memoizedProps || null;
+      const b = fib.alternate?.memoizedProps || null;
+      const aLen = Array.isArray(a?.elements) ? a.elements.length : -1;
+      const bLen = Array.isArray(b?.elements) ? b.elements.length : -1;
+      return bLen > aLen ? b : a;
+    };
+
+    if (scroller) {
+      const sample = scroller.querySelector('div[role="button"]') || scroller.firstElementChild;
+      if (sample) {
+        const fk = getReactPropKey(sample, '__reactFiber$');
+        if (fk) {
+          let f = sample[fk];
+          for (let i = 0; i < 100 && f; i++, f = f.return) {
+            if (getFiberName(f).includes('IGDMessageListBoundaryScrollTriggers')) {
+              return pickBest(f);
+            }
           }
         }
       }
     }
-    return null;
+    return pickBest(fallbackFiber);
   }
 
-  function scheduleAdjacentPrefetch(ctx) {
-    if (!ctx?.scroller) return;
-    clearTimeout(prefetchTimer);
-    prefetchTimer = setTimeout(() => {
-      if (isNavigatingChatMedia) return;
-      const prefetchFn = findPrefetchPostFn(ctx.xmaFiber);
-      const cards = collectMountedXmaCards(ctx.scroller);
-      const currentRef = {
-        originBtn: ctx.originBtn,
-        msgId: ctx.msgId,
-        ts: ctx.timestampMs,
-        shortCode: ctx.shortCode,
-        contentY: ctx.contentY,
-      };
-      const neighbors = [
-        pickAdjacentCard(cards, currentRef, 'older'),
-        pickAdjacentCard(cards, currentRef, 'newer'),
-      ].filter(Boolean);
+  function collectThreadXmasFromRelay(scroller, relayEnv, fallbackBoundaryFiber) {
+    const source = relayEnv?.getStore?.()?.getSource?.();
+    const bProps = findLiveBoundaryProps(scroller, fallbackBoundaryFiber);
+    const elements = bProps?.elements;
+    if (!source || !Array.isArray(elements) || !elements.length) {
+      return { items: [], bProps };
+    }
 
-      for (const card of neighbors) {
-        if (!card.shortCode || !card.targetId) continue;
-        const cleanId = String(card.targetId).split('_')[0];
-        if (!prefetchedShortCodes.has(card.shortCode)) {
-          prefetchedShortCodes.add(card.shortCode);
-          if (prefetchFn) {
-            try { prefetchFn(card.shortCode, cleanId); } catch {}
-          }
-          // Pre-warm audio metadata for adjacent photo/carousel posts too
-          if (!card.isReel) {
-            fetchPostAudioInfo(cleanId).catch(() => {});
+    // ONLY inspect the message's own `content` (NEVER `replied_to_message`!),
+    // otherwise text replies quoting an older reel create phantom duplicate entries!
+    const findXmaInContent = (rec, depth = 0, seen = new Set()) => {
+      if (!rec || typeof rec !== 'object' || depth > 4) return null;
+      if (rec.__id) {
+        if (seen.has(rec.__id)) return null;
+        seen.add(rec.__id);
+      }
+      const tn = typeof rec.__typename === 'string' ? rec.__typename : '';
+      if (tn.includes('XMA') || ('target_id' in rec && 'target_url' in rec)) {
+        if (rec.is_quoted === true) return null;
+        const url = rec.target_url || rec.action_url || rec.cta_url;
+        if (typeof url === 'string') {
+          const m = url.match(/instagram\.com\/(?:p|reel|reels)\/([A-Za-z0-9_-]+)/);
+          if (m?.[1]) {
+            const rawId = rec.target_id || rec.media_id || shortcodeToMediaId(m[1]);
+            if (rawId) {
+              return {
+                shortCode: m[1],
+                targetId: String(rawId).split('_')[0],
+                isReel: /\/reel/.test(url),
+              };
+            }
           }
         }
       }
-    }, 150);
+      for (const [k, v] of Object.entries(rec)) {
+        if (k === 'replied_to_message' || k === 'reply' || !v || typeof v !== 'object') continue;
+        if (v.__ref) {
+          const hit = findXmaInContent(source.get(v.__ref), depth + 1, seen);
+          if (hit) return hit;
+        } else if (Array.isArray(v.__refs)) {
+          for (let j = 0; j < v.__refs.length; j++) {
+            const hit = findXmaInContent(source.get(v.__refs[j]), depth + 1, seen);
+            if (hit) return hit;
+          }
+        }
+      }
+      return null;
+    };
+
+    const items = [];
+    for (let i = 0; i < elements.length; i++) {
+      const ref = elements[i]?.currentMessage;
+      const rec = ref?.__id ? source.get(ref.__id) : (ref?.__ref ? source.get(ref.__ref) : null);
+      if (!rec || !rec.content?.__ref) continue;
+      const contentRec = source.get(rec.content.__ref);
+      const hit = findXmaInContent(contentRec);
+      if (hit) {
+        items.push({
+          idx: i,
+          msgId: typeof rec.id === 'string' ? rec.id : null,
+          ts: rec.timestamp_ms != null ? Number(rec.timestamp_ms) : null,
+          shortCode: hit.shortCode,
+          targetId: hit.targetId,
+          isReel: hit.isReel,
+        });
+      }
+    }
+    return { items, bProps };
+  }
+
+  function findRelayItemIndex(items, ref) {
+    if (!items.length || !ref) return -1;
+    if (ref.msgId) {
+      const byId = items.findIndex((x) => x.msgId === ref.msgId);
+      if (byId !== -1) return byId;
+    }
+    if (ref.shortCode) {
+      // If the same reel was shared multiple times, prefer matching timestamp
+      if (ref.ts != null) {
+        const byScTs = items.findIndex((x) => x.shortCode === ref.shortCode && x.ts != null && Math.abs(x.ts - Number(ref.ts)) < 5000);
+        if (byScTs !== -1) return byScTs;
+      }
+      for (let i = items.length - 1; i >= 0; i--) {
+        if (items[i].shortCode === ref.shortCode) return i;
+      }
+    }
+    return -1;
+  }
+
+  function parseDashManifestForPrefetch(manifestXml) {
+    if (!manifestXml || typeof manifestXml !== 'string') return [];
+    let doc;
+    try {
+      doc = new DOMParser().parseFromString(manifestXml, 'application/xml');
+    } catch {
+      return [];
+    }
+    const parseRange = (str) => {
+      if (!str) return null;
+      const m = str.match(/^(\d+)-(\d+)$/);
+      return m ? { start: Number(m[1]), end: Number(m[2]) } : null;
+    };
+    const reps = [];
+    const nodes = doc.querySelectorAll('Representation');
+    for (let i = 0; i < nodes.length; i++) {
+      const r = nodes[i];
+      const baseURL = r.querySelector('BaseURL')?.textContent?.trim();
+      if (!baseURL) continue;
+      const sb = r.querySelector('SegmentBase');
+      const init = r.querySelector('Initialization');
+      const segments = [
+        parseRange(init?.getAttribute('range')),
+        parseRange(sb?.getAttribute('indexRange')),
+        parseRange(sb?.getAttribute('FBFirstSegmentRange') || sb?.getAttribute('FBPrefetchSegmentRange')),
+      ].filter(Boolean);
+      if (!segments.length) continue;
+      reps.push({
+        representationID: r.getAttribute('id') || '',
+        mimeType: r.getAttribute('mimeType') || '',
+        codecs: r.getAttribute('codecs') || '',
+        bandwidth: Number(r.getAttribute('bandwidth') || 0),
+        width: Number(r.getAttribute('width') || 0),
+        height: Number(r.getAttribute('height') || 0),
+        playbackResolutionMOS: r.getAttribute('FBPlaybackResolutionMos') || null,
+        playbackResolutionCSVQM: r.getAttribute('FBPlaybackResolutionCsvqm') || null,
+        baseURL,
+        segments,
+      });
+    }
+    return reps;
+  }
+
+  function preloadImageUrl(url) {
+    if (!url || typeof url !== 'string') return;
+    if (preloadedImages.has(url)) {
+      const existing = preloadedImages.get(url);
+      preloadedImages.delete(url);
+      preloadedImages.set(url, existing);
+      return;
+    }
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    if (typeof img.decode === 'function') {
+      img.decode().catch(() => {});
+    }
+    preloadedImages.set(url, img);
+    while (preloadedImages.size > PRELOAD_MAX_IMAGES) {
+      const oldestKey = preloadedImages.keys().next().value;
+      preloadedImages.delete(oldestKey);
+    }
+  }
+
+  function preloadAudioUrl(url) {
+    if (!url || typeof url !== 'string') return;
+    if (preloadedAudios.has(url)) {
+      const existing = preloadedAudios.get(url);
+      preloadedAudios.delete(url);
+      preloadedAudios.set(url, existing);
+      return;
+    }
+    const audio = document.createElement('audio');
+    audio.crossOrigin = 'anonymous';
+    audio.preload = 'auto';
+    audio.muted = true;
+    audio.src = url;
+    try { audio.load(); } catch {}
+    preloadedAudios.set(url, audio);
+    while (preloadedAudios.size > PRELOAD_MAX_AUDIO) {
+      const oldestKey = preloadedAudios.keys().next().value;
+      const oldAudio = preloadedAudios.get(oldestKey);
+      preloadedAudios.delete(oldestKey);
+      try {
+        oldAudio.pause();
+        oldAudio.removeAttribute('src');
+        oldAudio.load();
+      } catch {}
+    }
+  }
+
+  function waitForReduxPost(store, selectors, shortCode, cleanId, timeoutMs = 4000) {
+    if (!store || !selectors) return Promise.resolve(null);
+    const readPost = () => {
+      try {
+        const st = store.getState();
+        const post = selectors.getPostOrNullById?.(st, cleanId);
+        if (post && (post.src || post.videoUrl || post.dashInfo || post.sidecarChildren)) {
+          return post;
+        }
+      } catch {}
+      return null;
+    };
+    const immediate = readPost();
+    if (immediate) return Promise.resolve(immediate);
+
+    return new Promise((resolve) => {
+      let done = false;
+      let unsub = null;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (typeof unsub === 'function') {
+          try { unsub(); } catch {}
+        }
+        resolve(val);
+      };
+      const timer = setTimeout(() => finish(readPost()), timeoutMs);
+      try {
+        unsub = store.subscribe(() => {
+          const post = readPost();
+          if (post) finish(post);
+        });
+      } catch {
+        finish(readPost());
+      }
+    });
+  }
+
+  function warmDashSegmentsForPost(cleanId, post, activeKeepSet) {
+    const xml = post?.dashInfo?.video_dash_manifest;
+    if (!xml) return;
+    const dashMgr = safeRequire('CometDASHPrefetchCacheManager');
+    if (!dashMgr || typeof dashMgr.fetch !== 'function') return;
+
+    try {
+      const existing = dashMgr.get?.(cleanId);
+      if (existing?.$1 && existing.$1.size > 0) return; // Already hot in Oz cache
+
+      const reps = parseDashManifestForPrefetch(xml);
+      if (!reps.length) return;
+      dashMgr.fetch(cleanId, reps);
+
+      const idx = preloadedDashIds.indexOf(cleanId);
+      if (idx !== -1) preloadedDashIds.splice(idx, 1);
+      preloadedDashIds.push(cleanId);
+
+      // Evict oldest DASH entries outside the active preload window to keep memory lean
+      while (preloadedDashIds.length > PRELOAD_MAX_DASH) {
+        const evictIdx = preloadedDashIds.findIndex((id) => !activeKeepSet.has(id));
+        if (evictIdx === -1) break;
+        const evictId = preloadedDashIds.splice(evictIdx, 1)[0];
+        try {
+          if (typeof dashMgr.releaseUsingNextgendash === 'function') {
+            dashMgr.releaseUsingNextgendash(evictId);
+          } else {
+            const ent = dashMgr.get?.(evictId);
+            ent?.clear?.();
+            dashMgr.$1?.delete?.(evictId);
+          }
+        } catch {}
+      }
+    } catch {}
+  }
+
+  async function preloadSinglePopup(item, runtime, activeKeepSet, gen) {
+    if (!item?.shortCode || !item?.targetId) return;
+    const cleanId = String(item.targetId).split('_')[0];
+    if (inFlightPreloads.has(cleanId)) return;
+    inFlightPreloads.add(cleanId);
+
+    try {
+      const { store, prefetchFn } = runtime;
+      const selectors = safeRequire('polarisPostSelectors');
+
+      // 1. Trigger Instagram's GraphQL post + initial comments query into Redux
+      const alreadyFetched = !!(store && selectors?.getIsPostDataFetched?.(store.getState(), item.shortCode));
+      if (!alreadyFetched && prefetchFn) {
+        try { prefetchFn(item.shortCode, cleanId); } catch {}
+      }
+
+      // 2. Pre-warm photo/carousel post music metadata & audio bytes in parallel
+      if (!item.isReel) {
+        fetchPostAudioInfo(cleanId)
+          .then((track) => {
+            if (track?.url) preloadAudioUrl(track.url);
+          })
+          .catch(() => {});
+      }
+
+      // 3. Once post metadata lands in Redux, pre-warm full-res cover, carousel images & Oz DASH segments
+      const post = await waitForReduxPost(store, selectors, item.shortCode, cleanId, 4500);
+      if (!post || gen !== prefetchGeneration) return;
+
+      if (post.src) {
+        preloadedCoverUrls.set(item.shortCode, post.src);
+        preloadImageUrl(post.src);
+      }
+
+      if (Array.isArray(post.sidecarChildren) && post.sidecarChildren.length && store && selectors?.getPostOrNullById) {
+        const st = store.getState();
+        for (let i = 0; i < Math.min(2, post.sidecarChildren.length); i++) {
+          const child = selectors.getPostOrNullById(st, String(post.sidecarChildren[i]).split('_')[0]);
+          if (child?.src) preloadImageUrl(child.src);
+        }
+      }
+
+      if (post.dashInfo?.video_dash_manifest) {
+        warmDashSegmentsForPost(cleanId, post, activeKeepSet);
+      } else if (!post.isVideo && item.isReel) {
+        // Rare edge case where a reel link resolved to a photo post
+        fetchPostAudioInfo(cleanId)
+          .then((track) => {
+            if (track?.url) preloadAudioUrl(track.url);
+          })
+          .catch(() => {});
+      }
+    } finally {
+      inFlightPreloads.delete(cleanId);
+    }
+  }
+
+  function scheduleAdjacentPrefetch(ctx, delayMs = 70) {
+    if (!ctx?.scroller) return;
+    clearPrefetchTimers();
+    const gen = ++prefetchGeneration;
+
+    prefetchTimer = setTimeout(() => {
+      if (gen !== prefetchGeneration) return;
+      // Don't drop prefetch if slide animation is still finishing — reschedule cleanly!
+      if (isNavigatingChatMedia) {
+        scheduleAdjacentPrefetch(ctx, 90);
+        return;
+      }
+
+      const activeDialog = document.querySelector('[role="dialog"]');
+      if (!activeDialog) return;
+      const freshCtx = findChatModalContext(activeDialog) || ctx;
+      const runtime = extractXmaRuntime(freshCtx.xmaFiber);
+
+      const { items: relayItems, bProps } = collectThreadXmasFromRelay(
+        freshCtx.scroller,
+        runtime.relayEnv,
+        freshCtx.boundaryFiber
+      );
+
+      let olderTargets = [];
+      let newerTargets = [];
+      const curIdx = findRelayItemIndex(relayItems, {
+        msgId: freshCtx.msgId,
+        shortCode: freshCtx.shortCode,
+        ts: freshCtx.timestampMs,
+      });
+
+      if (curIdx !== -1) {
+        for (let k = 1; k <= PRELOAD_OLDER_COUNT && curIdx - k >= 0; k++) {
+          olderTargets.push(relayItems[curIdx - k]);
+        }
+        for (let k = 1; k <= PRELOAD_NEWER_COUNT && curIdx + k < relayItems.length; k++) {
+          newerTargets.push(relayItems[curIdx + k]);
+        }
+
+        // Proactively load the next older chat page in the background when < 3 older reels/posts remain loaded!
+        const msgKey = freshCtx.msgId || freshCtx.shortCode;
+        if (bgLoadMorePagesForMsg.msgId !== msgKey) {
+          bgLoadMorePagesForMsg = { msgId: msgKey, pages: 0 };
+        }
+        const now = performance.now();
+        if (
+          olderTargets.length < PRELOAD_OLDER_COUNT &&
+          bProps?.hasMoreAbove &&
+          !bProps?.isLoadingAbove &&
+          typeof bProps.onLoadMoreAboveExternal === 'function' &&
+          bgLoadMorePagesForMsg.pages < 2 &&
+          now - lastBgLoadMoreTs > 700
+        ) {
+          lastBgLoadMoreTs = now;
+          bgLoadMorePagesForMsg.pages++;
+          try { bProps.onLoadMoreAboveExternal(); } catch {}
+          // Re-run preload once the older messages land in Relay
+          const retryId = setTimeout(() => {
+            if (gen === prefetchGeneration && document.querySelector('[role="dialog"]')) {
+              scheduleAdjacentPrefetch(freshCtx, 50);
+            }
+          }, 550);
+          prefetchStaggerTimers.push(retryId);
+        }
+      } else {
+        // Fallback to mounted DOM cards if Relay store lookup wasn't available
+        const cards = collectMountedXmaCards(freshCtx.scroller);
+        const currentRef = {
+          originBtn: freshCtx.originBtn,
+          msgId: freshCtx.msgId,
+          ts: freshCtx.timestampMs,
+          shortCode: freshCtx.shortCode,
+          contentY: freshCtx.contentY,
+        };
+        const o1 = pickAdjacentCard(cards, currentRef, 'older');
+        const n1 = pickAdjacentCard(cards, currentRef, 'newer');
+        if (o1) olderTargets.push(o1);
+        if (n1) newerTargets.push(n1);
+      }
+
+      // Priority order: immediate neighbors first, then 2nd and 3rd ahead
+      const ordered = [];
+      const seenIds = new Set();
+      const pushUnique = (item) => {
+        if (!item?.shortCode || !item?.targetId) return;
+        const cid = String(item.targetId).split('_')[0];
+        if (seenIds.has(cid)) return;
+        seenIds.add(cid);
+        ordered.push(item);
+      };
+      pushUnique(olderTargets[0]);
+      pushUnique(newerTargets[0]);
+      pushUnique(olderTargets[1]);
+      pushUnique(olderTargets[2]);
+      pushUnique(newerTargets[1]);
+
+      const activeKeepSet = new Set(seenIds);
+      if (freshCtx.targetId) activeKeepSet.add(String(freshCtx.targetId).split('_')[0]);
+
+      // Start immediate neighbors right away; stagger 2nd/3rd ahead slightly so current reel plays smoothly
+      ordered.forEach((item, idx) => {
+        const stagger = idx < 2 ? 0 : (idx - 1) * 110;
+        if (stagger === 0) {
+          preloadSinglePopup(item, runtime, activeKeepSet, gen);
+        } else {
+          const tid = setTimeout(() => {
+            if (gen === prefetchGeneration) {
+              preloadSinglePopup(item, runtime, activeKeepSet, gen);
+            }
+          }, stagger);
+          prefetchStaggerTimers.push(tid);
+        }
+      });
+    }, delayMs);
   }
 
   // --- Scrollable Chat Media Navigation ---
@@ -2087,15 +3008,31 @@
       let f = btn[fk];
       let xmaProps = null;
       let doubleTapFiber = null;
-      for (let d = 0; d < 28 && f; d++, f = f.return) {
+      let xmaMsgRefId = null;
+      let rowMsgRefId = null;
+      let isQuotedPreview = false;
+      for (let d = 0; d < 72 && f; d++, f = f.return) {
         const n = getFiberName(f);
         if (!xmaProps && n.includes('IGDMessageListXMAPressableDesktopOffMsys')) {
           xmaProps = f.memoizedProps;
         }
         if (!doubleTapFiber && n.includes('IGDDoubleTappableMessageContainerOffMsys')) {
           doubleTapFiber = f;
+        }
+        if (!isQuotedPreview && /Quoted|RepliedToMessage|MessageReply/i.test(n)) {
+          isQuotedPreview = true;
+        }
+        if (!xmaMsgRefId && (n.includes('IGDMessageListXMAMessageOffMsys') || n.includes('IGDMessageListPortraitXMAOffMsys') || n.includes('IGDMessageListStandardXMAOffMsys'))) {
+          xmaMsgRefId = f.memoizedProps?.slideMessageRef?.__id || null;
+        }
+        if (n.includes('IGDMessageListRowOffMsys')) {
+          rowMsgRefId = f.memoizedProps?.currentMessageRef?.__id || null;
           break;
         }
+      }
+      // Skip quoted reply thumbnails inside text messages (where XMA message ID != row message ID)
+      if (isQuotedPreview || (xmaMsgRefId && rowMsgRefId && xmaMsgRefId !== rowMsgRefId)) {
+        continue;
       }
       if (xmaProps?.shortCode && xmaProps?.targetId) {
         cards.push({
@@ -2168,13 +3105,43 @@
   }
 
   async function waitUntil(pred, timeoutMs = 1200, intervalMs = 35) {
+    const first = pred();
+    if (first) return first;
     const start = performance.now();
     while (performance.now() - start < timeoutMs) {
+      await new Promise((r) => setTimeout(r, intervalMs));
       const val = pred();
       if (val) return val;
-      await new Promise((r) => setTimeout(r, intervalMs));
     }
     return pred();
+  }
+
+  function waitForDomCondition(pred, timeoutMs = 1200) {
+    const immediate = pred();
+    if (immediate) return Promise.resolve(immediate);
+    return new Promise((resolve) => {
+      let done = false;
+      let mo = null;
+      let timer = null;
+      let poll = null;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        if (mo) mo.disconnect();
+        clearTimeout(timer);
+        clearInterval(poll);
+        resolve(val);
+      };
+      const check = () => {
+        const v = pred();
+        if (v) finish(v);
+      };
+      mo = new MutationObserver(check);
+      mo.observe(document.body || document.documentElement, { childList: true, subtree: true });
+      // Fallback poll catches non-DOM predicates (like location.pathname popstate)
+      poll = setInterval(check, 16);
+      timer = setTimeout(() => finish(pred()), timeoutMs);
+    });
   }
 
   function triggerBounceAnimation(dialog, dir) {
@@ -2207,9 +3174,8 @@
       if (!lv) { cv.remove(); continue; }
       const vr = lv.getBoundingClientRect();
       const canvas = document.createElement('canvas');
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.round(vr.width * dpr));
-      canvas.height = Math.max(1, Math.round(vr.height * dpr));
+      canvas.width = Math.max(1, Math.round(vr.width));
+      canvas.height = Math.max(1, Math.round(vr.height));
       canvas.className = cv.className;
       canvas.style.cssText = cv.style.cssText;
       canvas.style.width = `${vr.width}px`;
@@ -2254,29 +3220,33 @@
     if (!btn || !btn.isConnected || btn.getBoundingClientRect().height < 40) {
       const fresh = collectMountedXmaCards(scroller).find(
         (c) => (card.msgId && c.msgId === card.msgId) ||
-          (card.shortCode && c.shortCode === card.shortCode && Math.abs(c.contentY - card.contentY) < 60)
+          (card.shortCode && c.shortCode === card.shortCode && (card.contentY == null || Math.abs(c.contentY - card.contentY) < 60))
       );
       btn = fresh?.btn || null;
     }
     if (!btn || !btn.isConnected) return null;
 
-    try { btn.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
-    await new Promise((r) => setTimeout(r, 35));
-
-    // Re-resolve if scrollIntoView caused virtualizer re-render
-    if (!btn.isConnected || btn.getBoundingClientRect().height < 40) {
-      const fresh = collectMountedXmaCards(scroller).find(
-        (c) => (card.msgId && c.msgId === card.msgId) || c.shortCode === card.shortCode
-      );
-      btn = fresh?.btn || null;
+    // Only scroll into view if the card is off-screen — avoids an extra 35ms layout wait on mounted cards!
+    const br = btn.getBoundingClientRect();
+    const sr = scroller.getBoundingClientRect();
+    const inView = br.bottom > sr.top + 10 && br.top < sr.bottom - 10;
+    if (!inView) {
+      try { btn.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
+      await new Promise((r) => setTimeout(r, 20));
+      if (!btn.isConnected || btn.getBoundingClientRect().height < 40) {
+        const fresh = collectMountedXmaCards(scroller).find(
+          (c) => (card.msgId && c.msgId === card.msgId) || c.shortCode === card.shortCode
+        );
+        btn = fresh?.btn || null;
+      }
+      if (!btn || !btn.isConnected) return null;
     }
-    if (!btn || !btn.isConnected) return null;
 
     btn.click();
-    const dlg = await waitUntil(() => {
+    const dlg = await waitForDomCondition(() => {
       const d = document.querySelector('[role="dialog"]');
       return d && d.querySelector('article') ? d : null;
-    }, 1500, 20);
+    }, 1500);
     return dlg;
   }
 
@@ -2299,28 +3269,30 @@
     return 'rgba(12, 16, 20, 0.7)';
   }
 
-  async function waitForModalMediaReady(dialog, timeoutMs = 320) {
+  async function waitForModalMediaReady(dialog, timeoutMs = 45) {
     if (!dialog) return;
+    const isReady = () => {
+      const vid = dialog.querySelector('article video');
+      if (vid) return vid.readyState >= 2 && vid.videoWidth > 0;
+      const imgs = dialog.querySelectorAll('article img');
+      for (let i = 0; i < imgs.length; i++) {
+        const img = imgs[i];
+        const r = img.getBoundingClientRect();
+        if (r.width >= 200 && r.height >= 200 && img.complete && img.naturalWidth > 0) return true;
+      }
+      return false;
+    };
+    if (isReady()) return;
     const start = performance.now();
     while (performance.now() - start < timeoutMs) {
-      const vid = dialog.querySelector('article video');
-      if (vid) {
-        if (vid.readyState >= 2 && vid.videoWidth > 0) return;
-      } else {
-        const imgs = dialog.querySelectorAll('article img');
-        for (let i = 0; i < imgs.length; i++) {
-          const img = imgs[i];
-          const r = img.getBoundingClientRect();
-          if (r.width >= 200 && r.height >= 200 && img.complete && img.naturalWidth > 0) return;
-        }
-      }
-      await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => requestAnimationFrame(r));
+      if (isReady()) return;
     }
   }
 
   async function navigateChatMedia(dir) {
     const now = performance.now();
-    if (isNavigatingChatMedia || now - lastChatNavTime < 260) return;
+    if (isNavigatingChatMedia || now - lastChatNavTime < 140) return;
 
     const dialog = document.querySelector('[role="dialog"]');
     const ctx = findChatModalContext(dialog);
@@ -2329,15 +3301,41 @@
     const { scroller, originBtn, msgId, timestampMs: currentTs, shortCode: currentShortCode, contentY } = ctx;
     const currentRef = { originBtn, msgId, ts: currentTs, shortCode: currentShortCode, contentY };
 
-    // Fast boundary check: if scrolling DOWN (newer) while already at the very bottom
-    // of a column-reverse chat and no newer XMA card exists, bounce in place without closing!
-    const preMountedTarget = pickAdjacentCard(collectMountedXmaCards(scroller), currentRef, dir);
-    if (dir === 'newer' && !preMountedTarget && scroller.scrollTop >= -5) {
-      const bProps = findBoundaryPropsFromScroller(scroller);
+    // Resolve the exact target from Relay (includes unmounted virtualized cards!) BEFORE closing
+    const runtime = extractXmaRuntime(ctx.xmaFiber);
+    const { items: relayItems, bProps: liveBProps } = collectThreadXmasFromRelay(scroller, runtime.relayEnv, ctx.boundaryFiber);
+    const curRelayIdx = findRelayItemIndex(relayItems, currentRef);
+    const relayTarget = curRelayIdx !== -1
+      ? (dir === 'older' ? (relayItems[curRelayIdx - 1] || null) : (relayItems[curRelayIdx + 1] || null))
+      : null;
+
+    const mountedCards = collectMountedXmaCards(scroller);
+    const matchRelayInMounted = (cards) => {
+      if (!relayTarget) return null;
+      return cards.find(
+        (c) => (relayTarget.msgId && c.msgId === relayTarget.msgId) ||
+          (relayTarget.shortCode && c.shortCode === relayTarget.shortCode && c.btn !== originBtn)
+      ) || null;
+    };
+
+    const preMountedTarget = matchRelayInMounted(mountedCards) || pickAdjacentCard(mountedCards, currentRef, dir);
+
+    // Fast boundary checks in BOTH directions — bounce cleanly in place without closing!
+    if (dir === 'newer' && !preMountedTarget && !relayTarget && scroller.scrollTop >= -5) {
+      const bProps = liveBProps || findBoundaryPropsFromScroller(scroller);
       if (!bProps?.hasMoreBelow) {
         lastChatNavTime = now;
         triggerBounceAnimation(dialog, dir);
         showNavToast('Latest reel/post in this chat');
+        return;
+      }
+    }
+    if (dir === 'older' && !preMountedTarget && !relayTarget && curRelayIdx !== -1) {
+      const bProps = liveBProps || findBoundaryPropsFromScroller(scroller);
+      if (bProps && !bProps.hasMoreAbove) {
+        lastChatNavTime = now;
+        triggerBounceAnimation(dialog, dir);
+        showNavToast('No older reels/posts in this chat');
         return;
       }
     }
@@ -2347,9 +3345,8 @@
 
     const savedScrollTop = scroller.scrollTop;
     const outArticle = dialog.querySelector('article');
-    const slideMs = 310;
+    const slideMs = 240;
     const slideEasing = 'cubic-bezier(0.22, 1, 0.36, 1)';
-    const nudgeY = dir === 'older' ? '14px' : '-14px';
     const outTravel = dir === 'older' ? '104vh' : '-104vh';
     const inStart = dir === 'older' ? '-104vh' : '104vh';
 
@@ -2369,17 +3366,11 @@
     backdropMo.observe(document.body, { childList: true, subtree: true });
 
     // 2. Capture pixel-identical Ghost A (with live video frame painted to canvas) inside
-    //    a viewport-clipped fixed stage and hold it on screen with a tiny instant tactile nudge.
+    //    a viewport-clipped fixed stage. Hold it completely steady at 0 until Modal B mounts
+    //    so both launch in ONE single continuous uninterrupted slide (no stutter / double-move).
     const ghostObj = createArticleGhost(outArticle);
-    if (ghostObj) {
-      if (outArticle) outArticle.style.visibility = 'hidden';
-      ghostObj.card.animate(
-        [
-          { transform: 'translate3d(0, 0, 0)' },
-          { transform: `translate3d(0, ${nudgeY}, 0)` },
-        ],
-        { duration: 90, easing: 'ease-out', fill: 'forwards' }
-      );
+    if (ghostObj && outArticle) {
+      outArticle.style.visibility = 'hidden';
     }
 
     // 3. Park the children INSIDE [role="dialog"] AND clip the wrapper div around <article>
@@ -2399,46 +3390,48 @@
     try {
       let target = preMountedTarget;
 
-      // Close current modal cleanly & wait for popstate URL settle
+      // Close current modal cleanly & wait for popstate URL settle (microtask-fast via MutationObserver)
       const closeBtn = document.querySelector('[aria-label="Close"]')?.closest?.('[role="button"], button');
       if (closeBtn) closeBtn.click();
-      await waitUntil(
+      await waitForDomCondition(
         () => !document.querySelector('[role="dialog"]') && !/^\/(?:p|reel|reels)\//.test(location.pathname),
-        450,
-        16
+        400
       );
-      await new Promise((r) => setTimeout(r, 16));
 
-      // If target wasn't mounted in virtualized DOM, scroll scroller until found
+      // If target wasn't mounted in virtualized DOM, step smoothly across any text messages until it mounts
       if (!target || !target.btn.isConnected || target.btn.getBoundingClientRect().height < 40) {
         let loadMoreTries = 0;
-        const stepPx = dir === 'older' ? -340 : 340;
+        const stepPx = dir === 'older' ? -440 : 440;
 
-        for (let step = 0; step < 34; step++) {
+        for (let step = 0; step < 40; step++) {
           const prevScroll = scroller.scrollTop;
           scroller.scrollTop += stepPx;
-          await new Promise((r) => setTimeout(r, 65));
+          await new Promise((r) => setTimeout(r, 32));
 
-          target = pickAdjacentCard(
-            collectMountedXmaCards(scroller),
-            { ...currentRef, originBtn: null },
-            dir
-          );
+          const curCards = collectMountedXmaCards(scroller);
+          // When Relay already gave us the exact next reel/post, wait strictly for THAT card
+          // (so long stretches of text messages never grab a stale or out-of-order card!)
+          target = relayTarget
+            ? matchRelayInMounted(curCards)
+            : pickAdjacentCard(curCards, { ...currentRef, originBtn: null }, dir);
           if (target) break;
 
           if (Math.abs(scroller.scrollTop - prevScroll) < 2) {
-            const bProps = findBoundaryPropsFromScroller(scroller);
+            const bProps = findLiveBoundaryProps(scroller, ctx.boundaryFiber) || findBoundaryPropsFromScroller(scroller);
             if (dir === 'older' && bProps?.hasMoreAbove && typeof bProps.onLoadMoreAboveExternal === 'function' && loadMoreTries < 3) {
               loadMoreTries++;
               try { bProps.onLoadMoreAboveExternal(); } catch {}
-              await new Promise((r) => setTimeout(r, 550));
-              target = pickAdjacentCard(
-                collectMountedXmaCards(scroller),
-                { ...currentRef, originBtn: null },
-                dir
-              );
+              await new Promise((r) => setTimeout(r, 450));
+              const loadedCards = collectMountedXmaCards(scroller);
+              target = relayTarget
+                ? matchRelayInMounted(loadedCards)
+                : pickAdjacentCard(loadedCards, { ...currentRef, originBtn: null }, dir);
               if (target) break;
             } else {
+              // Fallback if Relay ID wasn't found in DOM for any reason
+              if (relayTarget) {
+                target = pickAdjacentCard(curCards, { ...currentRef, originBtn: null }, dir);
+              }
               break;
             }
           }
@@ -2450,16 +3443,16 @@
 
       let openedDialog = null;
       if (target) {
-        // Grab thumbnail from the chat card as instant fallback poster while video decodes
-        const thumbSrc = target.btn?.querySelector?.('img')?.src || null;
+        // Prefer our preloaded full-res cover image (already decoded in memory!), fallback to card thumbnail
+        const preloadedCover = preloadedCoverUrls.get(target.shortCode) || null;
+        const thumbSrc = preloadedCover || target.btn?.querySelector?.('img')?.src || null;
         openedDialog = await openCardAndVerify(scroller, target);
         if (openedDialog) {
           if (thumbSrc) {
             const vid = openedDialog.querySelector('article video');
             if (vid && !vid.poster) vid.poster = thumbSrc;
           }
-          // Wait briefly for first decoded video frame / loaded image while parked off-screen
-          await waitForModalMediaReady(openedDialog, 280);
+          await waitForModalMediaReady(openedDialog, 45);
           // Attach chat reaction bar & seekbar BEFORE sliding in so it slides in complete!
           scanVideos();
           scanPostAudio();
@@ -2471,7 +3464,7 @@
         const inArticle = openedDialog.querySelector('article') || openedDialog;
         inArticle.style.willChange = 'transform';
 
-        // Launch BOTH Ghost A exit AND Real Modal B entrance in the EXACT same frame!
+        // Launch BOTH Ghost A exit AND Real Modal B entrance in ONE continuous motion in the exact same frame!
         await new Promise((resolve) => {
           requestAnimationFrame(() => {
             parkStyle.remove();
@@ -2485,7 +3478,7 @@
             if (ghostObj) {
               ghostObj.card.animate(
                 [
-                  { transform: `translate3d(0, ${nudgeY}, 0)` },
+                  { transform: 'translate3d(0, 0, 0)' },
                   { transform: `translate3d(0, ${outTravel}, 0)` },
                 ],
                 { duration: slideMs, easing: slideEasing, fill: 'forwards' }
@@ -2493,7 +3486,7 @@
             }
             Promise.race([
               inAnim.finished.catch(() => {}),
-              new Promise((r) => setTimeout(r, slideMs + 40)),
+              new Promise((r) => setTimeout(r, slideMs + 35)),
             ]).then(() => {
               inArticle.style.willChange = '';
               resolve();
@@ -2523,6 +3516,10 @@
       lastChatNavTime = performance.now();
       isNavigatingChatMedia = false;
       scheduleScan();
+      // Immediately advance the 2–3 ahead preload window for the newly opened popup!
+      const curDlg = document.querySelector('[role="dialog"]');
+      const nextCtx = curDlg ? findChatModalContext(curDlg) : null;
+      if (nextCtx) scheduleAdjacentPrefetch(nextCtx, 40);
     }
   }
 
@@ -2579,7 +3576,15 @@
     window.addEventListener('wheel', onChatPopupWheel, { capture: true, passive: false });
     window.addEventListener('keydown', onChatPopupKeyNav, true);
     addCleanup(() => {
-      clearTimeout(prefetchTimer);
+      clearPrefetchTimers();
+      clearTimeout(commentsAnimTimer);
+      document.documentElement.classList.remove('insta-qol-in-chat-modal', 'insta-qol-comments-collapsed', 'insta-qol-comments-animating');
+      prefetchGeneration++;
+      preloadedImages.clear();
+      for (const a of preloadedAudios.values()) {
+        try { a.pause(); a.removeAttribute('src'); a.load(); } catch {}
+      }
+      preloadedAudios.clear();
       window.removeEventListener('wheel', onChatPopupWheel, true);
       window.removeEventListener('keydown', onChatPopupKeyNav, true);
       destroyChatModalUi();
