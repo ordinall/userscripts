@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.7.0
+// @version      1.7.2
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, and fixes Instagram DM chat's sudden scroll-up jump bug.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -2565,6 +2565,7 @@
       if (hit) {
         items.push({
           idx: i,
+          msgRefId: ref?.__id || ref?.__ref || null,
           msgId: typeof rec.id === 'string' ? rec.id : null,
           ts: rec.timestamp_ms != null ? Number(rec.timestamp_ms) : null,
           shortCode: hit.shortCode,
@@ -2825,6 +2826,88 @@
     }
   }
 
+  async function loadOneOlderChatPage(scroller, fallbackBoundaryFiber, timeoutMs = 3500) {
+    const bp = findLiveBoundaryProps(scroller, fallbackBoundaryFiber) || findBoundaryPropsFromScroller(scroller);
+    if (!bp?.hasMoreAbove) return false;
+    const prevLen = Array.isArray(bp.elements) ? bp.elements.length : 0;
+    if (!bp.isLoadingAbove && typeof bp.onLoadMoreAboveExternal === 'function') {
+      try { bp.onLoadMoreAboveExternal(); } catch {}
+    }
+    const start = performance.now();
+    while (performance.now() - start < timeoutMs) {
+      await new Promise((r) => setTimeout(r, 45));
+      const cur = findLiveBoundaryProps(scroller, fallbackBoundaryFiber) || findBoundaryPropsFromScroller(scroller);
+      if (!cur) return false;
+      const curLen = Array.isArray(cur.elements) ? cur.elements.length : 0;
+      if (curLen > prevLen && !cur.isLoadingAbove) return true;
+      if (!cur.hasMoreAbove && !cur.isLoadingAbove) return curLen > prevLen;
+    }
+    const endBp = findLiveBoundaryProps(scroller, fallbackBoundaryFiber) || findBoundaryPropsFromScroller(scroller);
+    return (endBp?.elements?.length || 0) > prevLen;
+  }
+
+  function findMessageRowElement(scroller, msgRefId, msgId) {
+    if (!scroller || (!msgRefId && !msgId)) return null;
+    const targetRef = msgRefId || (msgId ? `SlideMessage:${msgId}` : null);
+
+    // Find the list container whose direct children are IGDMessageListRowOffMsys row <div>s.
+    // All loaded messages (even 20,000px off-screen) keep their row <div> in this list!
+    let listParent = null;
+    const sampleBtn = scroller.querySelector('div[role="button"]') || scroller.firstElementChild;
+    if (sampleBtn) {
+      let el = sampleBtn;
+      while (el && el !== scroller) {
+        const fk = getReactPropKey(el, '__reactFiber$');
+        if (fk) {
+          let f = el[fk];
+          for (let d = 0; d < 4 && f; d++, f = f.return) {
+            if (getFiberName(f).includes('IGDMessageListRowOffMsys')) {
+              listParent = el.parentElement;
+              break;
+            }
+          }
+        }
+        if (listParent) break;
+        el = el.parentElement;
+      }
+    }
+
+    const checkRowEl = (rowEl) => {
+      const fk = getReactPropKey(rowEl, '__reactFiber$');
+      if (!fk) return false;
+      let f = rowEl[fk];
+      for (let d = 0; d < 4 && f; d++, f = f.return) {
+        if (getFiberName(f).includes('IGDMessageListRowOffMsys')) {
+          const refId = f.memoizedProps?.currentMessageRef?.__id || null;
+          if (refId && (refId === targetRef || (msgId && refId.endsWith(msgId)))) {
+            return true;
+          }
+          return false;
+        }
+      }
+      return false;
+    };
+
+    if (listParent) {
+      const children = listParent.children;
+      for (let i = 0; i < children.length; i++) {
+        if (checkRowEl(children[i])) return children[i];
+      }
+    }
+
+    // Fallback: shallow walk inside scroller if sampleBtn wasn't inside a row
+    const divs = scroller.querySelectorAll('div');
+    for (let i = 0; i < divs.length; i++) {
+      if (divs[i].children.length >= 10) {
+        const kids = divs[i].children;
+        for (let j = 0; j < kids.length; j++) {
+          if (checkRowEl(kids[j])) return kids[j];
+        }
+      }
+    }
+    return null;
+  }
+
   function scheduleAdjacentPrefetch(ctx, delayMs = 20) {
     if (!ctx?.scroller) return;
     clearPrefetchTimers();
@@ -2865,30 +2948,31 @@
           newerTargets.push(relayItems[curIdx + k]);
         }
 
-        // Proactively load the next older chat page in the background when < 3 older reels/posts remain loaded!
+        // Proactively load older chat pages in the background — even across heavy text stretches
+        // (up to 8 pages if 0 older reels are loaded yet, or 4 pages to fill the 3-ahead window).
         const msgKey = freshCtx.msgId || freshCtx.shortCode;
         if (bgLoadMorePagesForMsg.msgId !== msgKey) {
           bgLoadMorePagesForMsg = { msgId: msgKey, pages: 0 };
         }
+        const maxBgPages = olderTargets.length === 0 ? 8 : 4;
         const now = performance.now();
         if (
           olderTargets.length < PRELOAD_OLDER_COUNT &&
           bProps?.hasMoreAbove &&
           !bProps?.isLoadingAbove &&
           typeof bProps.onLoadMoreAboveExternal === 'function' &&
-          bgLoadMorePagesForMsg.pages < 2 &&
-          now - lastBgLoadMoreTs > 700
+          bgLoadMorePagesForMsg.pages < maxBgPages &&
+          now - lastBgLoadMoreTs > 300
         ) {
           lastBgLoadMoreTs = now;
           bgLoadMorePagesForMsg.pages++;
-          try { bProps.onLoadMoreAboveExternal(); } catch {}
-          // Re-run preload once the older messages land in Relay
-          const retryId = setTimeout(() => {
-            if (gen === prefetchGeneration && document.querySelector('[role="dialog"]')) {
-              scheduleAdjacentPrefetch(freshCtx, 50);
-            }
-          }, 550);
-          prefetchStaggerTimers.push(retryId);
+          loadOneOlderChatPage(freshCtx.scroller, freshCtx.boundaryFiber, 3000)
+            .then((loaded) => {
+              if (loaded && gen === prefetchGeneration && document.querySelector('[role="dialog"]')) {
+                scheduleAdjacentPrefetch(freshCtx, 30);
+              }
+            })
+            .catch(() => {});
         }
       } else {
         // Fallback to mounted DOM cards if Relay store lookup wasn't available
@@ -3474,6 +3558,15 @@
 
     try {
       let target = preMountedTarget;
+      let resolvedRelayTarget = relayTarget;
+
+      const matchTargetInCards = (cards, rTarget) => {
+        if (!rTarget) return null;
+        return cards.find(
+          (c) => (rTarget.msgId && c.msgId === rTarget.msgId) ||
+            (rTarget.shortCode && c.shortCode === rTarget.shortCode && c.btn !== originBtn)
+        ) || null;
+      };
 
       // Close current modal cleanly & wait for popstate URL settle (runs IN PARALLEL with instant slide!)
       const closeBtn = document.querySelector('[aria-label="Close"]')?.closest?.('[role="button"], button');
@@ -3483,38 +3576,72 @@
         400
       );
 
-      // If target wasn't mounted in virtualized DOM, step smoothly across any text messages until it mounts
+      // Phase 1 (Heavy-message chats): if scrolling UP and no older reel is loaded in Relay yet,
+      // load older pages cleanly until Relay finds the next reel/post (up to 12 pages / ~240 messages)
+      // instead of blindly scrolling DOM or giving up after 3 pages!
+      if (dir === 'older' && !target && !resolvedRelayTarget && runtime.relayEnv) {
+        for (let pageTry = 0; pageTry < 12; pageTry++) {
+          if (pageTry === 2) showNavToast('Searching older messages…');
+          const loaded = await loadOneOlderChatPage(scroller, ctx.boundaryFiber, 3500);
+          const freshRelay = collectThreadXmasFromRelay(scroller, runtime.relayEnv, ctx.boundaryFiber);
+          const freshCurIdx = findRelayItemIndex(freshRelay.items, currentRef);
+          if (freshCurIdx > 0) {
+            resolvedRelayTarget = freshRelay.items[freshCurIdx - 1];
+            break;
+          }
+          if (!loaded || !freshRelay.bProps?.hasMoreAbove) break;
+        }
+      }
+
+      // Phase 2: If target isn't mounted in the virtualized DOM yet, jump DIRECTLY to its
+      // exact row <div> in scroller via scrollIntoView — works across 100+ text messages in
+      // BOTH directions in ~40ms with zero guessing or overshooting!
       if (!target || !target.btn.isConnected || target.btn.getBoundingClientRect().height < 40) {
-        let loadMoreTries = 0;
-        const stepPx = dir === 'older' ? -440 : 440;
-
-        for (let step = 0; step < 40; step++) {
-          const prevScroll = scroller.scrollTop;
-          scroller.scrollTop += stepPx;
-          await new Promise((r) => setTimeout(r, 32));
-
-          const curCards = collectMountedXmaCards(scroller);
-          target = relayTarget
-            ? matchRelayInMounted(curCards)
-            : pickAdjacentCard(curCards, { ...currentRef, originBtn: null }, dir);
-          if (target) break;
-
-          if (Math.abs(scroller.scrollTop - prevScroll) < 2) {
-            const bProps = findLiveBoundaryProps(scroller, ctx.boundaryFiber) || findBoundaryPropsFromScroller(scroller);
-            if (dir === 'older' && bProps?.hasMoreAbove && typeof bProps.onLoadMoreAboveExternal === 'function' && loadMoreTries < 3) {
-              loadMoreTries++;
-              try { bProps.onLoadMoreAboveExternal(); } catch {}
-              await new Promise((r) => setTimeout(r, 450));
-              const loadedCards = collectMountedXmaCards(scroller);
-              target = relayTarget
-                ? matchRelayInMounted(loadedCards)
-                : pickAdjacentCard(loadedCards, { ...currentRef, originBtn: null }, dir);
+        if (resolvedRelayTarget) {
+          const rowEl = findMessageRowElement(scroller, resolvedRelayTarget.msgRefId, resolvedRelayTarget.msgId);
+          if (rowEl) {
+            for (let attempt = 0; attempt < 6; attempt++) {
+              try { rowEl.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
+              await new Promise((r) => setTimeout(r, attempt === 0 ? 45 : 60));
+              target = matchTargetInCards(collectMountedXmaCards(scroller), resolvedRelayTarget);
               if (target) break;
-            } else {
-              if (relayTarget) {
-                target = pickAdjacentCard(curCards, { ...currentRef, originBtn: null }, dir);
+            }
+          }
+
+          // Fallback step scan if rowEl wasn't found directly
+          if (!target) {
+            const stepPx = dir === 'older' ? -440 : 440;
+            for (let step = 0; step < 60; step++) {
+              const prevST = scroller.scrollTop;
+              scroller.scrollTop += stepPx;
+              await new Promise((r) => setTimeout(r, 32));
+              target = matchTargetInCards(collectMountedXmaCards(scroller), resolvedRelayTarget);
+              if (target || Math.abs(scroller.scrollTop - prevST) < 1) break;
+            }
+          }
+        } else {
+          // Pure DOM fallback when Relay wasn't available
+          let loadMoreTries = 0;
+          const stepPx = dir === 'older' ? -440 : 440;
+          for (let step = 0; step < 60; step++) {
+            const prevScroll = scroller.scrollTop;
+            scroller.scrollTop += stepPx;
+            await new Promise((r) => setTimeout(r, 32));
+
+            const curCards = collectMountedXmaCards(scroller);
+            target = pickAdjacentCard(curCards, { ...currentRef, originBtn: null }, dir);
+            if (target) break;
+
+            if (Math.abs(scroller.scrollTop - prevScroll) < 2) {
+              if (dir === 'older' && loadMoreTries < 8) {
+                loadMoreTries++;
+                const loaded = await loadOneOlderChatPage(scroller, ctx.boundaryFiber, 3500);
+                const loadedCards = collectMountedXmaCards(scroller);
+                target = pickAdjacentCard(loadedCards, { ...currentRef, originBtn: null }, dir);
+                if (target || !loaded) break;
+              } else {
+                break;
               }
-              break;
             }
           }
         }
