@@ -13,5 +13,9 @@ Userscript for WhatsApp Web that automatically detects local animated `.gif` fil
 - **Document & Sticker safe** — attaching a `.gif` as a **Document** or **New sticker** stays untouched
 - **100% local in-browser conversion** using WebCodecs (`ImageDecoder` + H.264 `VideoEncoder`) + pure-JS faststart MP4 muxer — no servers, no external dependencies
 
-## Install
-https://raw.githubusercontent.com/ordinall/userscripts/main/whatsapp-web-local-gif/whatsapp-web-local-gif.user.js
+## How to Install
+1. Install a userscript manager extension for your browser, such as [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/).
+   - On Chromium browsers (Chrome, Edge, Brave), open `chrome://extensions`, click **Details** on the extension, and enable **Allow User Scripts** (or turn on **Developer mode**) if prompted.
+2. Open the direct install link below — your userscript manager will detect the `.user.js` file and prompt you to install it:
+   - [Install WhatsApp Web - Send Local GIFs (.user.js)](https://raw.githubusercontent.com/ordinall/userscripts/main/whatsapp-web-local-gif/whatsapp-web-local-gif.user.js)
+3. Click **Install**, then reload `web.whatsapp.com`.

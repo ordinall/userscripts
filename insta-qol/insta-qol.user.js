@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.6.1
+// @version      1.7.0
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, and fixes Instagram DM chat's sudden scroll-up jump bug.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -2425,6 +2425,7 @@
   const preloadedImages = new Map(); // url -> HTMLImageElement (LRU)
   const preloadedAudios = new Map(); // url -> HTMLAudioElement (LRU)
   const preloadedCoverUrls = new Map(); // shortCode -> full-res cover URL
+  const preloadedPostMeta = new Map(); // shortCode -> { src, width, height, isVideo, username }
   const preloadedDashIds = []; // FIFO of cleanIds we added to CometDASHPrefetchCacheManager
   const inFlightPreloads = new Set(); // cleanIds currently preloading
   let prefetchTimer = null;
@@ -2793,6 +2794,13 @@
         preloadedCoverUrls.set(item.shortCode, post.src);
         preloadImageUrl(post.src);
       }
+      preloadedPostMeta.set(item.shortCode, {
+        src: post.src || null,
+        width: post.dimensions?.width || null,
+        height: post.dimensions?.height || null,
+        isVideo: !!post.isVideo,
+        username: post.owner?.username || null,
+      });
 
       if (Array.isArray(post.sidecarChildren) && post.sidecarChildren.length && store && selectors?.getPostOrNullById) {
         const st = store.getState();
@@ -2817,7 +2825,7 @@
     }
   }
 
-  function scheduleAdjacentPrefetch(ctx, delayMs = 70) {
+  function scheduleAdjacentPrefetch(ctx, delayMs = 20) {
     if (!ctx?.scroller) return;
     clearPrefetchTimers();
     const gen = ++prefetchGeneration;
@@ -3159,7 +3167,75 @@
     clone.style.height = `${rect.height}px`;
     stage.appendChild(clone);
     document.body.appendChild(stage);
-    return { stage, card: clone };
+    return { stage, card: clone, rect };
+  }
+
+  function createIncomingPreviewCard(stage, outRect, coverUrl, meta, isReel) {
+    if (!stage || !outRect || !coverUrl) return null;
+
+    const commentsOpen = getSavedCommentsOpen();
+    const rowH = outRect.height;
+    const rowW = outRect.width;
+    const aspect = (meta?.width && meta?.height)
+      ? (meta.width / meta.height)
+      : (isReel ? (9 / 16) : 1);
+
+    const availW = Math.max(280, rowW - (commentsOpen ? 500 : 0));
+    const mediaW = Math.min(availW, rowH * aspect);
+    const mediaH = Math.min(rowH, mediaW / aspect);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'insta-qol-ghost-card';
+    wrap.style.left = `${outRect.left}px`;
+    wrap.style.top = `${outRect.top}px`;
+    wrap.style.width = `${rowW}px`;
+    wrap.style.height = `${rowH}px`;
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'row';
+    wrap.style.justifyContent = 'center';
+    wrap.style.alignItems = 'center';
+
+    const mediaBox = document.createElement('div');
+    mediaBox.style.width = `${mediaW}px`;
+    mediaBox.style.height = `${mediaH}px`;
+    mediaBox.style.flex = `0 0 ${mediaW}px`;
+    mediaBox.style.background = '#000';
+    mediaBox.style.overflow = 'hidden';
+    mediaBox.style.borderRadius = commentsOpen ? '16px 0 0 16px' : '16px';
+    mediaBox.style.display = 'flex';
+    mediaBox.style.alignItems = 'center';
+    mediaBox.style.justifyContent = 'center';
+
+    const img = document.createElement('img');
+    img.src = coverUrl;
+    img.decoding = 'sync';
+    img.style.width = '100%';
+    img.style.height = '100%';
+    img.style.objectFit = 'cover';
+    img.style.display = 'block';
+    mediaBox.appendChild(img);
+    wrap.appendChild(mediaBox);
+
+    if (commentsOpen) {
+      const sideBox = document.createElement('div');
+      sideBox.style.width = '500px';
+      sideBox.style.height = `${rowH}px`;
+      sideBox.style.flex = '0 0 500px';
+      sideBox.style.background = '#000';
+      sideBox.style.borderLeft = '1px solid rgba(255, 255, 255, 0.12)';
+      sideBox.style.borderRadius = '0 16px 16px 0';
+      sideBox.style.boxSizing = 'border-box';
+      if (meta?.username) {
+        const hdr = document.createElement('div');
+        hdr.style.cssText = 'height:60px;padding:0 16px;display:flex;align-items:center;border-bottom:1px solid rgba(255,255,255,0.12);color:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;';
+        hdr.textContent = meta.username;
+        sideBox.appendChild(hdr);
+      }
+      wrap.appendChild(sideBox);
+    }
+
+    stage.appendChild(wrap);
+    return wrap;
   }
 
   async function openCardAndVerify(scroller, card) {
@@ -3240,7 +3316,7 @@
 
   async function navigateChatMedia(dir) {
     const now = performance.now();
-    if (isNavigatingChatMedia || now - lastChatNavTime < 140) return;
+    if (isNavigatingChatMedia || now - lastChatNavTime < 60) return;
 
     const dialog = document.querySelector('[role="dialog"]');
     const ctx = findChatModalContext(dialog);
@@ -3298,6 +3374,32 @@
     const outTravel = dir === 'older' ? '104vh' : '-104vh';
     const inStart = dir === 'older' ? '-104vh' : '104vh';
 
+    // Check if we already have preloaded metadata/cover for the known target -> enables 0ms INSTANT slide!
+    const knownTarget = relayTarget || preMountedTarget;
+    let targetMeta = knownTarget?.shortCode ? (preloadedPostMeta.get(knownTarget.shortCode) || null) : null;
+    if (!targetMeta && knownTarget?.targetId && runtime.store) {
+      try {
+        const selectors = safeRequire('polarisPostSelectors');
+        const cleanTid = String(knownTarget.targetId).split('_')[0];
+        const post = selectors?.getPostOrNullById?.(runtime.store.getState(), cleanTid);
+        if (post?.src) {
+          targetMeta = {
+            src: post.src,
+            width: post.dimensions?.width || null,
+            height: post.dimensions?.height || null,
+            isVideo: !!post.isVideo,
+            username: post.owner?.username || null,
+          };
+          preloadedPostMeta.set(knownTarget.shortCode, targetMeta);
+          preloadedCoverUrls.set(knownTarget.shortCode, post.src);
+        }
+      } catch {}
+    }
+    const instantCoverUrl = targetMeta?.src ||
+      (knownTarget?.shortCode ? preloadedCoverUrls.get(knownTarget.shortCode) : null) ||
+      preMountedTarget?.btn?.querySelector?.('img')?.src ||
+      null;
+
     // 1. Zero-overlap backdrop guard: stays hidden while Instagram's own modal backdrop is
     //    mounted, turns on ONLY during the exact milliseconds no [role="dialog"] is in DOM,
     //    and turns off the exact microtask the new [role="dialog"] mounts.
@@ -3314,15 +3416,25 @@
     backdropMo.observe(document.body, { childList: true, subtree: true });
 
     // 2. Capture pixel-identical Ghost A (with live video frame painted to canvas) inside
-    //    a viewport-clipped fixed stage. Hold it completely steady at 0 until Modal B mounts
-    //    so both launch in ONE single continuous uninterrupted slide (no stutter / double-move).
+    //    a viewport-clipped fixed stage.
     const ghostObj = createArticleGhost(outArticle);
     if (ghostObj && outArticle) {
       outArticle.style.visibility = 'hidden';
     }
 
-    // 3. Park the children INSIDE [role="dialog"] AND clip the wrapper div around <article>
-    //    (which has overflow-y: auto) so sliding from +104vh on scroll-down never spawns a scrollbar!
+    // 3. If target is known & preloaded, build Preview B and LAUNCH the 0ms slide IMMEDIATELY
+    //    while Modal A closes and Real Modal B mounts silently behind it in parallel!
+    const previewCard = (ghostObj && knownTarget && instantCoverUrl)
+      ? createIncomingPreviewCard(ghostObj.stage, ghostObj.rect, instantCoverUrl, targetMeta, !!knownTarget.isReel)
+      : null;
+
+    const hideIncomingStyle = document.createElement('style');
+    hideIncomingStyle.id = 'insta-qol-hide-incoming';
+    hideIncomingStyle.textContent = `
+      [role="dialog"] article { opacity: 0 !important; pointer-events: none !important; }
+      [role="dialog"] div:has(article) { overflow: hidden !important; }
+    `;
+
     const parkStyle = document.createElement('style');
     parkStyle.id = 'insta-qol-park-incoming';
     parkStyle.textContent = `
@@ -3335,10 +3447,35 @@
     clipStyle.textContent = `[role="dialog"] div:has(article) { overflow: hidden !important; }`;
     (document.head || document.documentElement).appendChild(clipStyle);
 
+    let instantSlidePromise = null;
+    if (previewCard && ghostObj) {
+      // Hide real incoming <article> until both the 0ms slide AND Real Modal B are ready to swap seamlessly
+      (document.head || document.documentElement).appendChild(hideIncomingStyle);
+      previewCard.style.transform = `translate3d(0, ${inStart}, 0)`;
+      const inAnim = previewCard.animate(
+        [
+          { transform: `translate3d(0, ${inStart}, 0)` },
+          { transform: 'translate3d(0, 0, 0)' },
+        ],
+        { duration: slideMs, easing: slideEasing, fill: 'forwards' }
+      );
+      ghostObj.card.animate(
+        [
+          { transform: 'translate3d(0, 0, 0)' },
+          { transform: `translate3d(0, ${outTravel}, 0)` },
+        ],
+        { duration: slideMs, easing: slideEasing, fill: 'forwards' }
+      );
+      instantSlidePromise = Promise.race([
+        inAnim.finished.catch(() => {}),
+        new Promise((r) => setTimeout(r, slideMs + 30)),
+      ]);
+    }
+
     try {
       let target = preMountedTarget;
 
-      // Close current modal cleanly & wait for popstate URL settle (microtask-fast via MutationObserver)
+      // Close current modal cleanly & wait for popstate URL settle (runs IN PARALLEL with instant slide!)
       const closeBtn = document.querySelector('[aria-label="Close"]')?.closest?.('[role="button"], button');
       if (closeBtn) closeBtn.click();
       await waitForDomCondition(
@@ -3357,8 +3494,6 @@
           await new Promise((r) => setTimeout(r, 32));
 
           const curCards = collectMountedXmaCards(scroller);
-          // When Relay already gave us the exact next reel/post, wait strictly for THAT card
-          // (so long stretches of text messages never grab a stale or out-of-order card!)
           target = relayTarget
             ? matchRelayInMounted(curCards)
             : pickAdjacentCard(curCards, { ...currentRef, originBtn: null }, dir);
@@ -3376,7 +3511,6 @@
                 : pickAdjacentCard(loadedCards, { ...currentRef, originBtn: null }, dir);
               if (target) break;
             } else {
-              // Fallback if Relay ID wasn't found in DOM for any reason
               if (relayTarget) {
                 target = pickAdjacentCard(curCards, { ...currentRef, originBtn: null }, dir);
               }
@@ -3386,12 +3520,13 @@
         }
       }
 
-      // Park incoming modal off-screen before clicking target card
-      (document.head || document.documentElement).appendChild(parkStyle);
+      // If we didn't run the 0ms parallel slide, park the incoming modal off-screen before clicking
+      if (!instantSlidePromise) {
+        (document.head || document.documentElement).appendChild(parkStyle);
+      }
 
       let openedDialog = null;
       if (target) {
-        // Prefer our preloaded full-res cover image (already decoded in memory!), fallback to card thumbnail
         const preloadedCover = preloadedCoverUrls.get(target.shortCode) || null;
         const thumbSrc = preloadedCover || target.btn?.querySelector?.('img')?.src || null;
         openedDialog = await openCardAndVerify(scroller, target);
@@ -3400,8 +3535,8 @@
             const vid = openedDialog.querySelector('article video');
             if (vid && !vid.poster) vid.poster = thumbSrc;
           }
-          await waitForModalMediaReady(openedDialog, 45);
-          // Attach chat reaction bar & seekbar BEFORE sliding in so it slides in complete!
+          await waitForModalMediaReady(openedDialog, 60);
+          // Attach chat reaction bar & seekbar BEFORE revealing so it appears complete!
           scanVideos();
           scanPostAudio();
           scanChatModalUi();
@@ -3409,40 +3544,54 @@
       }
 
       if (openedDialog) {
-        const inArticle = openedDialog.querySelector('article') || openedDialog;
-        inArticle.style.willChange = 'transform';
-
-        // Launch BOTH Ghost A exit AND Real Modal B entrance in ONE continuous motion in the exact same frame!
-        await new Promise((resolve) => {
-          requestAnimationFrame(() => {
-            parkStyle.remove();
-            const inAnim = inArticle.animate(
-              [
-                { transform: `translate3d(0, ${inStart}, 0)` },
-                { transform: 'translate3d(0, 0, 0)' },
-              ],
-              { duration: slideMs, easing: slideEasing }
-            );
-            if (ghostObj) {
-              ghostObj.card.animate(
-                [
-                  { transform: 'translate3d(0, 0, 0)' },
-                  { transform: `translate3d(0, ${outTravel}, 0)` },
-                ],
-                { duration: slideMs, easing: slideEasing, fill: 'forwards' }
-              );
-            }
-            Promise.race([
-              inAnim.finished.catch(() => {}),
-              new Promise((r) => setTimeout(r, slideMs + 35)),
-            ]).then(() => {
-              inArticle.style.willChange = '';
+        if (instantSlidePromise) {
+          // Wait for the 0ms slide to finish (usually already done or < 40ms remaining!), then
+          // atomically swap Preview B -> Real Modal B in ONE single animation frame!
+          await instantSlidePromise;
+          await new Promise((resolve) => {
+            requestAnimationFrame(() => {
+              hideIncomingStyle.remove();
+              ghostObj?.stage?.remove();
               resolve();
             });
           });
-        });
+        } else {
+          const inArticle = openedDialog.querySelector('article') || openedDialog;
+          inArticle.style.willChange = 'transform';
+
+          await new Promise((resolve) => {
+            requestAnimationFrame(() => {
+              parkStyle.remove();
+              const inAnim = inArticle.animate(
+                [
+                  { transform: `translate3d(0, ${inStart}, 0)` },
+                  { transform: 'translate3d(0, 0, 0)' },
+                ],
+                { duration: slideMs, easing: slideEasing }
+              );
+              if (ghostObj) {
+                ghostObj.card.animate(
+                  [
+                    { transform: 'translate3d(0, 0, 0)' },
+                    { transform: `translate3d(0, ${outTravel}, 0)` },
+                  ],
+                  { duration: slideMs, easing: slideEasing, fill: 'forwards' }
+                );
+              }
+              Promise.race([
+                inAnim.finished.catch(() => {}),
+                new Promise((r) => setTimeout(r, slideMs + 35)),
+              ]).then(() => {
+                inArticle.style.willChange = '';
+                resolve();
+              });
+            });
+          });
+        }
       } else {
+        hideIncomingStyle.remove();
         parkStyle.remove();
+        ghostObj?.stage?.remove();
         // Reached the end of shared reels/posts in chat — restore previous item cleanly
         scroller.scrollTop = savedScrollTop;
         await new Promise((r) => setTimeout(r, 85));
@@ -3456,6 +3605,7 @@
         showNavToast(dir === 'older' ? 'No older reels/posts in this chat' : 'Latest reel/post in this chat');
       }
     } finally {
+      hideIncomingStyle.remove();
       parkStyle.remove();
       clipStyle.remove();
       backdropMo.disconnect();
@@ -3467,7 +3617,7 @@
       // Immediately advance the 2–3 ahead preload window for the newly opened popup!
       const curDlg = document.querySelector('[role="dialog"]');
       const nextCtx = curDlg ? findChatModalContext(curDlg) : null;
-      if (nextCtx) scheduleAdjacentPrefetch(nextCtx, 40);
+      if (nextCtx) scheduleAdjacentPrefetch(nextCtx, 10);
     }
   }
 
