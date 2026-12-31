@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.7.5
+// @version      1.8.8
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, and fixes Instagram DM chat's sudden scroll-up jump bug.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -668,6 +668,12 @@
       html.insta-qol-comments-animating [role="dialog"] article > div > div:first-child:not([data-insta-qol]),
       html.insta-qol-comments-animating [data-insta-qol-media-col="1"] {
         transition: border-radius 220ms ease !important;
+      }
+      /* Suppress Instagram's native 0.1s fade-in/zoom-out modal animation (x1saec3i-B)
+         for the entire lifetime of a chat modal so it NEVER plays on mount or re-triggers later! */
+      html.insta-qol-in-chat-modal [role="dialog"],
+      html.insta-qol-in-chat-modal [role="dialog"] div:not([class*="insta-qol"]) {
+        animation: none !important;
       }
       @keyframes insta-qol-bounce-up {
         0%, 100% { transform: translate3d(0, 0, 0); }
@@ -2412,6 +2418,7 @@
         sideCol?.removeAttribute('data-insta-qol-side-col');
       },
     };
+    pauseBackgroundFeedVideos();
   }
 
   function scanChatModalUi() {
@@ -3541,12 +3548,34 @@
     return dlg;
   }
 
-  function getInstagramBackdropColor(dialog) {
-    if (!dialog) return 'rgba(12, 16, 20, 0.7)';
+  function findModalPortalRoot(dialog) {
+    if (!dialog) return null;
     let root = dialog;
     while (root.parentElement && root.parentElement !== document.body && getComputedStyle(root).zIndex !== '3') {
       root = root.parentElement;
     }
+    return root;
+  }
+
+  function findModalCloseButton(dialog) {
+    // 1. Prefer the Close button inside this modal's own portal root so we NEVER accidentally
+    //    click the floating mini-chat's Close button (which sits lower down on the page)!
+    const root = findModalPortalRoot(dialog);
+    if (root) {
+      const inRoot = root.querySelector('[aria-label="Close"]')?.closest?.('[role="button"], button');
+      if (inRoot) return inRoot;
+    }
+    // 2. Fallback: pick the top-most visible Close button (modal X sits near top-right, top < 80px)
+    const all = Array.from(document.querySelectorAll('[aria-label="Close"]'))
+      .map((el) => el.closest?.('[role="button"], button'))
+      .filter((b) => b && b.isConnected && b.getBoundingClientRect().width > 0);
+    all.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+    return all[0] || null;
+  }
+
+  function getInstagramBackdropColor(dialog) {
+    if (!dialog) return 'rgba(12, 16, 20, 0.7)';
+    const root = findModalPortalRoot(dialog) || dialog;
     const divs = root.querySelectorAll('div');
     for (let i = 0; i < divs.length; i++) {
       const el = divs[i];
@@ -3637,6 +3666,7 @@
 
     isNavigatingChatMedia = true;
     lastChatNavTime = now;
+    pauseBackgroundFeedVideos();
 
     const savedScrollTop = scroller.scrollTop;
     const outArticle = dialog.querySelector('article');
@@ -3796,8 +3826,8 @@
         return null;
       };
 
-      // Close current modal cleanly & wait for popstate URL settle (runs IN PARALLEL with instant slide!)
-      const closeBtn = document.querySelector('[aria-label="Close"]')?.closest?.('[role="button"], button');
+      // Close current modal cleanly (strictly THIS modal's X button, never the mini-chat's Close button!)
+      const closeBtn = findModalCloseButton(dialog);
       if (closeBtn) closeBtn.click();
       await waitForDomCondition(
         () => !document.querySelector('[role="dialog"]') && !/^\/(?:p|reel|reels)\//.test(location.pathname),
@@ -4072,17 +4102,27 @@
 
   function onChatPopupWheel(ev) {
     if (ev.ctrlKey || ev.metaKey) return;
-    if (Math.abs(ev.deltaY) < 12 || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
+
+    // Swallow all wheel ticks mid-transition (including the brief close->open gap) so
+    // inertia / rapid wheel ticks NEVER leak through to the main Reels feed behind the popup!
+    if (isNavigatingChatMedia) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      return;
+    }
 
     const dialog = document.querySelector('[role="dialog"]');
     if (!dialog) return;
     if (!findChatModalContext(dialog)) return;
 
-    // Never hijack scrolling inside comments or popovers
+    // Never hijack scrolling inside comments, emoji popover, or audio volume control
     if (isInsideScrollableDialogChild(ev.target, dialog)) return;
 
+    // Always block wheel from reaching the background feed (even small inertia ticks)
     ev.preventDefault();
-    ev.stopPropagation();
+    ev.stopImmediatePropagation();
+
+    if (Math.abs(ev.deltaY) < 12 || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
 
     const dir = ev.deltaY < 0 ? 'older' : 'newer';
     navigateChatMedia(dir);
@@ -4093,17 +4133,51 @@
     if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
     if (isEditableElement(document.activeElement) || isEditableElement(ev.target)) return;
 
+    if (isNavigatingChatMedia) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      return;
+    }
+
     const dialog = document.querySelector('[role="dialog"]');
     if (!dialog || !findChatModalContext(dialog)) return;
 
     ev.preventDefault();
-    ev.stopPropagation();
+    ev.stopImmediatePropagation();
     navigateChatMedia(ev.key === 'ArrowUp' ? 'older' : 'newer');
+  }
+
+  function shouldSuppressBackgroundFeedVideos() {
+    if (isNavigatingChatMedia) return true;
+    if (activeChatModalUi && activeChatModalUi.dialog?.isConnected) return true;
+    const dlg = document.querySelector('[role="dialog"]');
+    return !!(dlg && findChatModalContext(dlg));
+  }
+
+  function pauseBackgroundFeedVideos() {
+    const videos = document.querySelectorAll('video');
+    for (let i = 0; i < videos.length; i++) {
+      const v = videos[i];
+      if (v.closest('[role="dialog"]')) continue;
+      if (!v.paused) {
+        try { v.pause(); } catch {}
+      }
+    }
+  }
+
+  function onBackgroundVideoPlay(ev) {
+    const target = ev.target;
+    if (!(target instanceof HTMLVideoElement)) return;
+    if (target.closest('[role="dialog"]')) return;
+    if (!shouldSuppressBackgroundFeedVideos()) return;
+    try { target.pause(); } catch {}
   }
 
   function installChatPopupEnhancements() {
     window.addEventListener('wheel', onChatPopupWheel, { capture: true, passive: false });
     window.addEventListener('keydown', onChatPopupKeyNav, true);
+    document.addEventListener('play', onBackgroundVideoPlay, true);
+    document.addEventListener('playing', onBackgroundVideoPlay, true);
     addCleanup(() => {
       clearPrefetchTimers();
       clearTimeout(commentsAnimTimer);
@@ -4117,6 +4191,8 @@
       preloadedAudios.clear();
       window.removeEventListener('wheel', onChatPopupWheel, true);
       window.removeEventListener('keydown', onChatPopupKeyNav, true);
+      document.removeEventListener('play', onBackgroundVideoPlay, true);
+      document.removeEventListener('playing', onBackgroundVideoPlay, true);
       destroyChatModalUi();
       document.querySelectorAll('.insta-qol-ghost-stage, .insta-qol-ghost-card, .insta-qol-steady-backdrop').forEach((el) => el.remove());
       const toast = document.querySelector('.insta-qol-nav-toast');
@@ -4286,7 +4362,175 @@
   }
 
   // ============================================================================
-  // 6. Unified DOM & Navigation Observer
+  // 6. Snappy Main Reels Mouse-Wheel Scroll (Native scrollTo, Zero Initial Stagger)
+  // ============================================================================
+  // On `/reels/`, trackpads work cleanly with Instagram's native `scroll-snap-type: y mandatory`
+  // + `scroll-snap-stop: always`, but discrete Windows mouse wheel notches (±100 / ±120) cause
+  // a two-stage stagger (100px scroll -> pause -> scroll-snap). Leave trackpads 100% native,
+  // and turn discrete mouse notches straight into Instagram's native `scroller.scrollTo({ behavior: 'smooth' })`
+  // to the exact next/previous reel!
+  let mainReelsLastNotchTs = 0;
+  let mainReelsMouseAnim = null;
+
+  function cancelMainReelsMouseAnim() {
+    if (!mainReelsMouseAnim) return;
+    try { mainReelsMouseAnim.cancel(); } catch {}
+    mainReelsMouseAnim = null;
+  }
+
+  function animateMainReelsNotch(scroller, targetST) {
+    cancelMainReelsMouseAnim();
+    const startST = scroller.scrollTop;
+    const delta = targetST - startST;
+    if (Math.abs(delta) < 2) return;
+
+    const durationMs = 220;
+    const startTs = performance.now();
+    const prevSnap = scroller.style.scrollSnapType;
+    scroller.style.scrollSnapType = 'none';
+
+    const state = {
+      rafId: null,
+      cancel() {
+        if (this.rafId !== null) {
+          cancelAnimationFrame(this.rafId);
+          this.rafId = null;
+        }
+        if (scroller.isConnected) {
+          scroller.style.scrollSnapType = prevSnap;
+        }
+      },
+    };
+    mainReelsMouseAnim = state;
+
+    const tick = (now) => {
+      if (mainReelsMouseAnim !== state || !scroller.isConnected || document.querySelector('[role="dialog"]')) {
+        state.cancel();
+        if (mainReelsMouseAnim === state) mainReelsMouseAnim = null;
+        return;
+      }
+      const p = Math.min(1, Math.max(0, (now - startTs) / durationMs));
+      const eased = 1 - Math.pow(1 - p, 3.5);
+      scroller.scrollTop = startST + delta * eased;
+      if (p < 1) {
+        state.rafId = requestAnimationFrame(tick);
+      } else {
+        scroller.scrollTop = targetST;
+        state.rafId = null;
+        scroller.style.scrollSnapType = prevSnap;
+        if (mainReelsMouseAnim === state) mainReelsMouseAnim = null;
+      }
+    };
+    state.rafId = requestAnimationFrame(tick);
+  }
+
+  function findMainReelsScroller(target) {
+    if (!/^\/reels(?:\/|$)/.test(location.pathname)) return null;
+    if (document.querySelector('[role="dialog"]')) return null;
+
+    let el = target instanceof Element ? target : null;
+    while (el && el !== document.body && el !== document.documentElement) {
+      if (el.classList?.contains('insta-qol-audio-ctrl') || el.classList?.contains('insta-qol-emoji-popover')) {
+        return null;
+      }
+      const cs = getComputedStyle(el);
+      const isScrollable =
+        (cs.overflowY === 'auto' || cs.overflowY === 'scroll') &&
+        el.scrollHeight > el.clientHeight + 20;
+      if (isScrollable) {
+        const snap = cs.scrollSnapType || '';
+        const r = el.getBoundingClientRect();
+        const isReelsScroller =
+          el.getAttribute('data-insta-qol-reels-scroller') === '1' ||
+          (snap.includes('y') && r.width >= 350 && r.height >= 400 && !!el.querySelector('video'));
+        if (isReelsScroller) {
+          el.setAttribute('data-insta-qol-reels-scroller', '1');
+          return el;
+        }
+        return null;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  function findNextReelsSnapTop(scroller, dir) {
+    const sr = scroller.getBoundingClientRect();
+    const curST = scroller.scrollTop;
+    const maxST = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const snapTops = [];
+
+    const children = scroller.children;
+    for (let i = 0; i < children.length; i++) {
+      const ch = children[i];
+      const cs = getComputedStyle(ch);
+      if (cs.scrollSnapAlign && cs.scrollSnapAlign !== 'none') {
+        const r = ch.getBoundingClientRect();
+        if (r.height >= 300) {
+          snapTops.push(Math.round(curST + (r.top - sr.top)));
+        }
+      }
+    }
+
+    if (snapTops.length >= 2) {
+      snapTops.sort((a, b) => a - b);
+      if (dir > 0) {
+        const next = snapTops.find((y) => y > curST + 24);
+        if (next != null) return Math.max(0, Math.min(maxST, next));
+      } else {
+        for (let i = snapTops.length - 1; i >= 0; i--) {
+          if (snapTops[i] < curST - 24) return Math.max(0, Math.min(maxST, snapTops[i]));
+        }
+      }
+    }
+
+    const pageH = scroller.clientHeight;
+    return Math.max(0, Math.min(maxST, Math.round(curST + dir * pageH)));
+  }
+
+  function onMainReelsWheel(ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.defaultPrevented) return;
+
+    // Only intercept pure discrete mouse wheel notches — leave laptop trackpads 100% native!
+    const absY = Math.abs(ev.deltaY);
+    const isDiscreteMouseNotch =
+      ev.deltaX === 0 &&
+      (ev.deltaMode !== 0 || (absY >= 95 && (absY % 100 === 0 || absY % 120 === 0)));
+    if (!isDiscreteMouseNotch) return;
+
+    const scroller = findMainReelsScroller(ev.target);
+    if (!scroller) return;
+
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+
+    const now = performance.now();
+    if (mainReelsMouseAnim || now - mainReelsLastNotchTs < 260) return;
+
+    const dir = ev.deltaY > 0 ? 1 : -1;
+    const targetST = findNextReelsSnapTop(scroller, dir);
+    if (Math.abs(targetST - scroller.scrollTop) < 4) return;
+
+    mainReelsLastNotchTs = now;
+    animateMainReelsNotch(scroller, targetST);
+  }
+
+  function installMainReelsSmoothScroll() {
+    const cancelOnManual = () => cancelMainReelsMouseAnim();
+    window.addEventListener('wheel', onMainReelsWheel, { capture: true, passive: false });
+    window.addEventListener('pointerdown', cancelOnManual, { passive: true });
+    window.addEventListener('touchstart', cancelOnManual, { passive: true });
+    addCleanup(() => {
+      cancelMainReelsMouseAnim();
+      window.removeEventListener('wheel', onMainReelsWheel, true);
+      window.removeEventListener('pointerdown', cancelOnManual);
+      window.removeEventListener('touchstart', cancelOnManual);
+    });
+  }
+
+  // ============================================================================
+  // 7. Unified DOM & Navigation Observer
   // ============================================================================
   let scanTimer = null;
   function scheduleScan() {
@@ -4341,6 +4585,7 @@
   installVideoSeeking();
   installChatPopupEnhancements();
   installDmScrollJumpFix();
+  installMainReelsSmoothScroll();
   installObservers();
   scheduleScan();
 
