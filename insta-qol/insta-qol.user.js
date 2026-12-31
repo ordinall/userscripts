@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.7.2
+// @version      1.7.5
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, and fixes Instagram DM chat's sudden scroll-up jump bug.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -462,6 +462,34 @@
         margin: 0 !important;
         pointer-events: none !important;
         will-change: transform;
+      }
+      @keyframes insta-qol-spin {
+        to { transform: rotate(360deg); }
+      }
+      .insta-qol-loader-box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #0d0d0f;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-sizing: border-box;
+      }
+      .insta-qol-loader-ring {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 2.5px solid rgba(255, 255, 255, 0.16);
+        border-top-color: #ffffff;
+        animation: insta-qol-spin 0.72s linear infinite;
+      }
+      .insta-qol-loader-text {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        font-size: 13px;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.68);
+        letter-spacing: 0.01em;
       }
       /* Sender indicator pill (always sits above reactions & toggle button, outside the popup) */
       .insta-qol-sender-pill {
@@ -2062,6 +2090,9 @@
     if (!activeChatModalUi) return;
     try { activeChatModalUi.destroy(); } catch {}
     activeChatModalUi = null;
+    if (!isNavigatingChatMedia) {
+      releasePinnedRow();
+    }
   }
 
   function showNavToast(text) {
@@ -2846,12 +2877,80 @@
     return (endBp?.elements?.length || 0) > prevLen;
   }
 
-  function findMessageRowElement(scroller, msgRefId, msgId) {
+  let activePinnedUnpin = null;
+
+  function releasePinnedRow() {
+    if (typeof activePinnedUnpin === 'function') {
+      try { activePinnedUnpin(); } catch {}
+      activePinnedUnpin = null;
+    }
+  }
+
+  function findVisibilityPinSetter(rowEl) {
+    if (!rowEl) return null;
+    const fk = getReactPropKey(rowEl, '__reactFiber$');
+    if (!fk) return null;
+    const visited = new Set();
+    let setter = null;
+    const walk = (fib, depth = 0) => {
+      if (!fib || depth > 10 || setter || visited.has(fib)) return;
+      visited.add(fib);
+      const nm = getFiberName(fib);
+      if (nm.includes('IGDVisibilityAware')) {
+        const candidates = [fib, fib.alternate].filter(Boolean);
+        for (const cf of candidates) {
+          const mc = cf.updateQueue?.memoCache?.data;
+          if (!Array.isArray(mc)) continue;
+          for (let i = 0; i < mc.length; i++) {
+            const slot = mc[i];
+            if (!Array.isArray(slot)) continue;
+            for (let j = 0; j < slot.length; j++) {
+              const item = slot[j];
+              if (item && typeof item === 'object' && typeof item.setIsPinned === 'function') {
+                setter = item.setIsPinned;
+                return;
+              }
+            }
+          }
+        }
+      }
+      walk(fib.child, depth + 1);
+      if (depth > 0 && depth < 5) walk(fib.sibling, depth);
+    };
+    walk(rowEl[fk]);
+    return setter;
+  }
+
+  function pinRowForHydration(rowEl) {
+    const setIsPinned = findVisibilityPinSetter(rowEl);
+    if (!setIsPinned) return null;
+    try { setIsPinned(true); } catch { return null; }
+    return () => {
+      try { setIsPinned(false); } catch {}
+    };
+  }
+
+  function findMessageRowElement(scroller, msgRefId, msgId, fallbackBoundaryFiber) {
     if (!scroller || (!msgRefId && !msgId)) return null;
     const targetRef = msgRefId || (msgId ? `SlideMessage:${msgId}` : null);
 
-    // Find the list container whose direct children are IGDMessageListRowOffMsys row <div>s.
-    // All loaded messages (even 20,000px off-screen) keep their row <div> in this list!
+    const checkRowEl = (rowEl) => {
+      const fk = getReactPropKey(rowEl, '__reactFiber$');
+      if (!fk) return false;
+      let f = rowEl[fk];
+      for (let d = 0; d < 4 && f; d++, f = f.return) {
+        if (getFiberName(f).includes('IGDMessageListRowOffMsys')) {
+          const refId = f.memoizedProps?.currentMessageRef?.__id || null;
+          if (refId && (refId === targetRef || (msgId && refId.endsWith(msgId)))) {
+            return true;
+          }
+          return false;
+        }
+      }
+      return false;
+    };
+
+    // 1. Fast path: find the row list container via any mounted row child or boundaryFiber
     let listParent = null;
     const sampleBtn = scroller.querySelector('div[role="button"]') || scroller.firstElementChild;
     if (sampleBtn) {
@@ -2872,21 +2971,17 @@
       }
     }
 
-    const checkRowEl = (rowEl) => {
-      const fk = getReactPropKey(rowEl, '__reactFiber$');
-      if (!fk) return false;
-      let f = rowEl[fk];
-      for (let d = 0; d < 4 && f; d++, f = f.return) {
-        if (getFiberName(f).includes('IGDMessageListRowOffMsys')) {
-          const refId = f.memoizedProps?.currentMessageRef?.__id || null;
-          if (refId && (refId === targetRef || (msgId && refId.endsWith(msgId)))) {
-            return true;
+    if (!listParent && fallbackBoundaryFiber) {
+      let f = fallbackBoundaryFiber.child;
+      for (let d = 0; d < 25 && f; d++, f = f.child) {
+        if (f.stateNode instanceof Element && f.stateNode.children.length >= 2) {
+          if (checkRowEl(f.stateNode.children[0]) || checkRowEl(f.stateNode.children[1])) {
+            listParent = f.stateNode;
+            break;
           }
-          return false;
         }
       }
-      return false;
-    };
+    }
 
     if (listParent) {
       const children = listParent.children;
@@ -2895,14 +2990,50 @@
       }
     }
 
-    // Fallback: shallow walk inside scroller if sampleBtn wasn't inside a row
+    // 2. Fallback: scan multi-child containers inside scroller
     const divs = scroller.querySelectorAll('div');
     for (let i = 0; i < divs.length; i++) {
-      if (divs[i].children.length >= 10) {
+      if (divs[i].children.length >= 5) {
         const kids = divs[i].children;
         for (let j = 0; j < kids.length; j++) {
           if (checkRowEl(kids[j])) return kids[j];
         }
+      }
+    }
+    return null;
+  }
+
+  function findXmaCardInsideRow(rowEl, scroller) {
+    if (!rowEl) return null;
+    const btns = rowEl.querySelectorAll('div[role="button"]');
+    const scrollTop = scroller ? scroller.scrollTop : 0;
+    for (let i = 0; i < btns.length; i++) {
+      const btn = btns[i];
+      const rect = btn.getBoundingClientRect();
+      if (rect.width < 40 || rect.height < 40 || btn.closest('[hidden]')) continue;
+      const fk = getReactPropKey(btn, '__reactFiber$');
+      if (!fk) continue;
+      let f = btn[fk];
+      let xmaProps = null;
+      let doubleTapFiber = null;
+      for (let d = 0; d < 32 && f; d++, f = f.return) {
+        const n = getFiberName(f);
+        if (!xmaProps && n.includes('IGDMessageListXMAPressableDesktopOffMsys')) xmaProps = f.memoizedProps;
+        if (!doubleTapFiber && n.includes('IGDDoubleTappableMessageContainerOffMsys')) {
+          doubleTapFiber = f;
+          break;
+        }
+      }
+      if (xmaProps?.shortCode && xmaProps?.targetId) {
+        return {
+          btn,
+          msgId: getMessageIdFromDoubleTapFiber(doubleTapFiber),
+          shortCode: xmaProps.shortCode,
+          targetId: xmaProps.targetId,
+          isReel: !!xmaProps.isReel,
+          ts: xmaProps.sharedInThread?.timestampMs ?? null,
+          contentY: rect.top + scrollTop,
+        };
       }
     }
     return null;
@@ -3322,6 +3453,58 @@
     return wrap;
   }
 
+  function createIncomingLoaderCard(stage, outRect, mediaRect, labelText) {
+    if (!stage || !outRect) return null;
+
+    const commentsOpen = getSavedCommentsOpen();
+    const rowH = outRect.height;
+    const rowW = outRect.width;
+    const availW = Math.max(280, rowW - (commentsOpen ? 500 : 0));
+    const defaultW = mediaRect?.width >= 200 ? Math.min(availW, mediaRect.width) : Math.min(availW, rowH * (9 / 16));
+    const defaultH = mediaRect?.height >= 200 ? Math.min(rowH, mediaRect.height) : rowH;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'insta-qol-ghost-card';
+    wrap.style.left = `${outRect.left}px`;
+    wrap.style.top = `${outRect.top}px`;
+    wrap.style.width = `${rowW}px`;
+    wrap.style.height = `${rowH}px`;
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'row';
+    wrap.style.justifyContent = 'center';
+    wrap.style.alignItems = 'center';
+
+    const mediaBox = document.createElement('div');
+    mediaBox.className = 'insta-qol-loader-box';
+    mediaBox.style.width = `${defaultW}px`;
+    mediaBox.style.height = `${defaultH}px`;
+    mediaBox.style.flex = `0 0 ${defaultW}px`;
+    mediaBox.style.borderRadius = commentsOpen ? '16px 0 0 16px' : '16px';
+
+    const ring = document.createElement('div');
+    ring.className = 'insta-qol-loader-ring';
+    const label = document.createElement('div');
+    label.className = 'insta-qol-loader-text';
+    label.textContent = labelText || 'Loading…';
+    mediaBox.append(ring, label);
+    wrap.appendChild(mediaBox);
+
+    if (commentsOpen) {
+      const sideBox = document.createElement('div');
+      sideBox.style.width = '500px';
+      sideBox.style.height = `${rowH}px`;
+      sideBox.style.flex = '0 0 500px';
+      sideBox.style.background = '#000';
+      sideBox.style.borderLeft = '1px solid rgba(255, 255, 255, 0.12)';
+      sideBox.style.borderRadius = '0 16px 16px 0';
+      sideBox.style.boxSizing = 'border-box';
+      wrap.appendChild(sideBox);
+    }
+
+    stage.appendChild(wrap);
+    return wrap;
+  }
+
   async function openCardAndVerify(scroller, card) {
     if (!card) return null;
     let btn = card.btn;
@@ -3426,7 +3609,11 @@
       ) || null;
     };
 
-    const preMountedTarget = matchRelayInMounted(mountedCards) || pickAdjacentCard(mountedCards, currentRef, dir);
+    // When Relay already knows the exact next reel/post, NEVER fall back to pickAdjacentCard
+    // (which would skip dehydrated intermediate rows and grab a wrong card!).
+    const preMountedTarget = relayTarget
+      ? matchRelayInMounted(mountedCards)
+      : pickAdjacentCard(mountedCards, currentRef, dir);
 
     // Fast boundary checks in BOTH directions — bounce cleanly in place without closing!
     if (dir === 'newer' && !preMountedTarget && !relayTarget && scroller.scrollTop >= -5) {
@@ -3501,16 +3688,26 @@
 
     // 2. Capture pixel-identical Ghost A (with live video frame painted to canvas) inside
     //    a viewport-clipped fixed stage.
+    const outMediaRect = outArticle?.querySelector('[data-insta-qol-media-col="1"]')?.getBoundingClientRect() || null;
     const ghostObj = createArticleGhost(outArticle);
     if (ghostObj && outArticle) {
       outArticle.style.visibility = 'hidden';
     }
 
-    // 3. If target is known & preloaded, build Preview B and LAUNCH the 0ms slide IMMEDIATELY
-    //    while Modal A closes and Real Modal B mounts silently behind it in parallel!
+    // 3. ALWAYS launch the 0ms slide immediately:
+    //    - If target is known & preloaded -> slide in crisp full-res Preview B!
+    //    - If still searching older pages / not yet preloaded -> slide in a sleek Loader Card
+    //      so the user gets immediate motion + clear spinner feedback while it loads!
     const previewCard = (ghostObj && knownTarget && instantCoverUrl)
       ? createIncomingPreviewCard(ghostObj.stage, ghostObj.rect, instantCoverUrl, targetMeta, !!knownTarget.isReel)
-      : null;
+      : (ghostObj
+          ? createIncomingLoaderCard(
+              ghostObj.stage,
+              ghostObj.rect,
+              outMediaRect,
+              knownTarget ? 'Loading…' : (dir === 'older' ? 'Finding older reel…' : 'Loading…')
+            )
+          : null);
 
     const hideIncomingStyle = document.createElement('style');
     hideIncomingStyle.id = 'insta-qol-hide-incoming';
@@ -3559,6 +3756,7 @@
     try {
       let target = preMountedTarget;
       let resolvedRelayTarget = relayTarget;
+      let pendingUnpin = null;
 
       const matchTargetInCards = (cards, rTarget) => {
         if (!rTarget) return null;
@@ -3566,6 +3764,36 @@
           (c) => (rTarget.msgId && c.msgId === rTarget.msgId) ||
             (rTarget.shortCode && c.shortCode === rTarget.shortCode && c.btn !== originBtn)
         ) || null;
+      };
+
+      const hydrateRowAndFindCard = async (rTarget) => {
+        if (!rTarget) return null;
+        const rowEl = findMessageRowElement(scroller, rTarget.msgRefId, rTarget.msgId, ctx.boundaryFiber);
+        if (!rowEl) return null;
+
+        // Force-hydrate dehydrated IGDVisibilityAware rows (height: 0) via Instagram's own setIsPinned(true)!
+        const unpin = pinRowForHydration(rowEl);
+        try { rowEl.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
+
+        // Wait microtask-fast for React to commit the hydrated XMA button inside rowEl
+        const card = await waitForDomCondition(() => {
+          const direct = findXmaCardInsideRow(rowEl, scroller);
+          if (direct) return direct;
+          return matchTargetInCards(collectMountedXmaCards(scroller), rTarget);
+        }, 420);
+
+        if (card) {
+          if (pendingUnpin) {
+            try { pendingUnpin(); } catch {}
+          }
+          pendingUnpin = unpin;
+          return card;
+        }
+        // Not a clickable XMA (e.g. deleted / unavailable reel) — unpin cleanly
+        if (unpin) {
+          try { unpin(); } catch {}
+        }
+        return null;
       };
 
       // Close current modal cleanly & wait for popstate URL settle (runs IN PARALLEL with instant slide!)
@@ -3577,11 +3805,9 @@
       );
 
       // Phase 1 (Heavy-message chats): if scrolling UP and no older reel is loaded in Relay yet,
-      // load older pages cleanly until Relay finds the next reel/post (up to 12 pages / ~240 messages)
-      // instead of blindly scrolling DOM or giving up after 3 pages!
+      // load older pages cleanly until Relay finds the next reel/post (up to 12 pages / ~240 messages).
       if (dir === 'older' && !target && !resolvedRelayTarget && runtime.relayEnv) {
         for (let pageTry = 0; pageTry < 12; pageTry++) {
-          if (pageTry === 2) showNavToast('Searching older messages…');
           const loaded = await loadOneOlderChatPage(scroller, ctx.boundaryFiber, 3500);
           const freshRelay = collectThreadXmasFromRelay(scroller, runtime.relayEnv, ctx.boundaryFiber);
           const freshCurIdx = findRelayItemIndex(freshRelay.items, currentRef);
@@ -3593,25 +3819,30 @@
         }
       }
 
-      // Phase 2: If target isn't mounted in the virtualized DOM yet, jump DIRECTLY to its
-      // exact row <div> in scroller via scrollIntoView — works across 100+ text messages in
-      // BOTH directions in ~40ms with zero guessing or overshooting!
+      // Phase 2: Hydrate & locate target row via IGDVisibilityAware.setIsPinned(true) + scrollIntoView!
+      // If a candidate row turns out to be deleted/unavailable (no XMA button), automatically skip
+      // to the next older/newer item in Relay instead of shutting off the popup!
       if (!target || !target.btn.isConnected || target.btn.getBoundingClientRect().height < 40) {
         if (resolvedRelayTarget) {
-          const rowEl = findMessageRowElement(scroller, resolvedRelayTarget.msgRefId, resolvedRelayTarget.msgId);
-          if (rowEl) {
-            for (let attempt = 0; attempt < 6; attempt++) {
-              try { rowEl.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
-              await new Promise((r) => setTimeout(r, attempt === 0 ? 45 : 60));
-              target = matchTargetInCards(collectMountedXmaCards(scroller), resolvedRelayTarget);
-              if (target) break;
+          target = await hydrateRowAndFindCard(resolvedRelayTarget);
+
+          if (!target && runtime.relayEnv) {
+            const freshRelay = collectThreadXmasFromRelay(scroller, runtime.relayEnv, ctx.boundaryFiber);
+            let skipIdx = findRelayItemIndex(freshRelay.items, resolvedRelayTarget);
+            for (let tries = 0; tries < 5 && !target; tries++) {
+              skipIdx = dir === 'older' ? skipIdx - 1 : skipIdx + 1;
+              if (skipIdx < 0 || skipIdx >= freshRelay.items.length) break;
+              const nextCand = freshRelay.items[skipIdx];
+              target = matchTargetInCards(collectMountedXmaCards(scroller), nextCand) ||
+                await hydrateRowAndFindCard(nextCand);
+              if (target) resolvedRelayTarget = nextCand;
             }
           }
 
-          // Fallback step scan if rowEl wasn't found directly
+          // Final fallback step scan if row wasn't found via Relay container
           if (!target) {
             const stepPx = dir === 'older' ? -440 : 440;
-            for (let step = 0; step < 60; step++) {
+            for (let step = 0; step < 50; step++) {
               const prevST = scroller.scrollTop;
               scroller.scrollTop += stepPx;
               await new Promise((r) => setTimeout(r, 32));
@@ -3647,6 +3878,19 @@
         }
       }
 
+      // Pin target's row BEFORE opening so IGDVisibilityAware can NEVER dehydrate it mid-scroll/click!
+      if (target && !pendingUnpin) {
+        const targetRow = findMessageRowElement(
+          scroller,
+          resolvedRelayTarget?.msgRefId || null,
+          target.msgId || resolvedRelayTarget?.msgId || null,
+          ctx.boundaryFiber
+        );
+        if (targetRow) {
+          pendingUnpin = pinRowForHydration(targetRow);
+        }
+      }
+
       // If we didn't run the 0ms parallel slide, park the incoming modal off-screen before clicking
       if (!instantSlidePromise) {
         (document.head || document.documentElement).appendChild(parkStyle);
@@ -3657,7 +3901,23 @@
         const preloadedCover = preloadedCoverUrls.get(target.shortCode) || null;
         const thumbSrc = preloadedCover || target.btn?.querySelector?.('img')?.src || null;
         openedDialog = await openCardAndVerify(scroller, target);
+
+        // Safety net: if button detached right before click, force-hydrate its row and retry once!
+        if (!openedDialog && resolvedRelayTarget) {
+          const retryCard = await hydrateRowAndFindCard(resolvedRelayTarget);
+          if (retryCard) {
+            target = retryCard;
+            openedDialog = await openCardAndVerify(scroller, retryCard);
+          }
+        }
+
         if (openedDialog) {
+          // Now that the new modal is open, release the PREVIOUS row's pin and keep the NEW row pinned!
+          releasePinnedRow();
+          if (pendingUnpin) {
+            activePinnedUnpin = pendingUnpin;
+            pendingUnpin = null;
+          }
           if (thumbSrc) {
             const vid = openedDialog.querySelector('article video');
             if (vid && !vid.poster) vid.poster = thumbSrc;
@@ -3668,6 +3928,11 @@
           scanPostAudio();
           scanChatModalUi();
         }
+      }
+
+      if (!openedDialog && pendingUnpin) {
+        try { pendingUnpin(); } catch {}
+        pendingUnpin = null;
       }
 
       if (openedDialog) {
@@ -3716,19 +3981,58 @@
           });
         }
       } else {
+        // Reached the very end of shared reels/posts in chat — restore previous item cleanly
+        // behind the stage, then slide Ghost A back in smoothly if we had slid a Loader Card in!
+        scroller.scrollTop = savedScrollTop;
+        await new Promise((r) => setTimeout(r, 85));
+        const origRow = findMessageRowElement(scroller, null, msgId, ctx.boundaryFiber);
+        const origUnpin = origRow ? pinRowForHydration(origRow) : null;
+        if (origRow) {
+          try { origRow.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
+          await new Promise((r) => setTimeout(r, 40));
+        }
+        const orig = (origRow && findXmaCardInsideRow(origRow, scroller)) || collectMountedXmaCards(scroller).find(
+          (c) => (msgId && c.msgId === msgId) || (currentTs != null && c.ts === currentTs) || c.shortCode === currentShortCode
+        );
+        let restored = null;
+        if (orig) {
+          restored = await openCardAndVerify(scroller, orig);
+          if (restored && origUnpin) {
+            releasePinnedRow();
+            activePinnedUnpin = origUnpin;
+          } else if (origUnpin) {
+            try { origUnpin(); } catch {}
+          }
+        } else if (origUnpin) {
+          try { origUnpin(); } catch {}
+        }
+
+        if (instantSlidePromise && previewCard && ghostObj) {
+          await instantSlidePromise;
+          const backAnim = ghostObj.card.animate(
+            [
+              { transform: `translate3d(0, ${outTravel}, 0)` },
+              { transform: 'translate3d(0, 0, 0)' },
+            ],
+            { duration: 200, easing: slideEasing, fill: 'forwards' }
+          );
+          previewCard.animate(
+            [
+              { transform: 'translate3d(0, 0, 0)' },
+              { transform: `translate3d(0, ${inStart}, 0)` },
+            ],
+            { duration: 200, easing: slideEasing, fill: 'forwards' }
+          );
+          await Promise.race([
+            backAnim.finished.catch(() => {}),
+            new Promise((r) => setTimeout(r, 230)),
+          ]);
+        }
+
         hideIncomingStyle.remove();
         parkStyle.remove();
         ghostObj?.stage?.remove();
-        // Reached the end of shared reels/posts in chat — restore previous item cleanly
-        scroller.scrollTop = savedScrollTop;
-        await new Promise((r) => setTimeout(r, 85));
-        const orig = collectMountedXmaCards(scroller).find(
-          (c) => (msgId && c.msgId === msgId) || (currentTs != null && c.ts === currentTs) || c.shortCode === currentShortCode
-        );
-        if (orig) {
-          const restored = await openCardAndVerify(scroller, orig);
-          if (restored) triggerBounceAnimation(restored, dir);
-        }
+        if (restored && !instantSlidePromise) triggerBounceAnimation(restored, dir);
         showNavToast(dir === 'older' ? 'No older reels/posts in this chat' : 'Latest reel/post in this chat');
       }
     } finally {
@@ -3803,6 +4107,7 @@
     addCleanup(() => {
       clearPrefetchTimers();
       clearTimeout(commentsAnimTimer);
+      releasePinnedRow();
       document.documentElement.classList.remove('insta-qol-in-chat-modal', 'insta-qol-comments-collapsed', 'insta-qol-comments-animating');
       prefetchGeneration++;
       preloadedImages.clear();
