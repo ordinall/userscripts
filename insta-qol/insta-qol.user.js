@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.8.8
-// @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, and fixes Instagram DM chat's sudden scroll-up jump bug.
+// @version      1.9.0
+// @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, fixes DM chat sudden scroll-up jumps, snaps main reels wheel scrolling, and adds full-resolution HD profile picture viewing.
 // @author       ordinall
 // @match        https://www.instagram.com/*
 // @downloadURL  https://raw.githubusercontent.com/ordinall/userscripts/main/insta-qol/insta-qol.user.js
@@ -710,6 +710,49 @@
       }
       .insta-qol-nav-toast.is-visible {
         opacity: 1;
+      }
+      /* Profile Picture Viewer */
+      .insta-qol-pfp-host { position: relative !important; }
+      .insta-qol-pfp-direct { cursor: pointer !important; }
+      .insta-qol-pfp-trigger {
+        position: absolute;
+        right: 4px;
+        bottom: 4px;
+        z-index: 6;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(18, 18, 20, 0.82);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        cursor: pointer;
+        pointer-events: auto !important;
+        opacity: 0;
+        transition: opacity 0.14s ease, transform 0.14s ease;
+      }
+      .insta-qol-pfp-host:hover .insta-qol-pfp-trigger,
+      .insta-qol-pfp-host.is-hovered .insta-qol-pfp-trigger,
+      .insta-qol-pfp-trigger:focus-visible { opacity: 1; }
+      .insta-qol-pfp-trigger:hover { transform: scale(1.08); }
+      .insta-qol-pfp-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 100020;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.85);
+        pointer-events: auto !important;
+      }
+      .insta-qol-pfp-overlay img {
+        max-width: 90vw;
+        max-height: 90vh;
+        border-radius: 10px;
+        object-fit: contain;
       }
     `;
     (document.head || document.documentElement).appendChild(style);
@@ -4530,7 +4573,192 @@
   }
 
   // ============================================================================
-  // 7. Unified DOM & Navigation Observer
+  // 7. Profile Picture Viewer
+  // ============================================================================
+  let closeActivePfpOverlay = null;
+  const attachedPfpHosts = new WeakMap();
+
+  function getHdProfilePicUrl(userId, username) {
+    try {
+      const source = safeRequire('PolarisRelayEnvironment')?.getStore?.()?.getSource?.();
+      if (!source) return null;
+      let rec = userId ? source.get(`XDTUserDict:${String(userId).replace(/^XDTUserDict:/, '')}`) : null;
+      if (!rec && username) {
+        const lower = username.toLowerCase();
+        for (const id of source.getRecordIDs?.() || []) {
+          if (!id.startsWith('XDTUserDict:')) continue;
+          const cand = source.get(id);
+          if (cand?.username?.toLowerCase() === lower) {
+            rec = cand;
+            if (cand.hd_profile_pic_url_info) break;
+          }
+        }
+      }
+      if (!rec) return null;
+      const hd = rec.hd_profile_pic_url_info;
+      return (hd?.__ref ? source.get(hd.__ref)?.url : hd?.url) || rec.profile_pic_url_hd || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function getProfileAvatarInfo(img, host) {
+    let username = null;
+    let userId = null;
+    let hasNativeAction = false;
+
+    const fk = getReactPropKey(img, '__reactFiber$');
+    for (let f = fk ? img[fk] : null, d = 0; d < 24 && f; d++, f = f.return) {
+      const p = f.memoizedProps;
+      if (!p || typeof p !== 'object') continue;
+      if (!username && typeof p.username === 'string') username = p.username;
+      if (p.isOwnProfile) hasNativeAction = true;
+      if (p.user && typeof p.user === 'object') {
+        if (!userId) userId = p.user.pk || p.user.id || p.user.__id || null;
+        if (!username && typeof p.user.username === 'string') username = p.user.username;
+        if (Number(p.user.latest_reel_media) > 0 || p.user.live_broadcast_id) hasNativeAction = true;
+      }
+    }
+
+    const viewerId = safeRequire('PolarisViewer')?.id;
+    if (viewerId && userId && String(userId).replace(/^XDTUserDict:/, '') === String(viewerId)) {
+      hasNativeAction = true;
+    }
+    if (!hasNativeAction && host) {
+      if (host.querySelector('canvas') || (img.closest('button') && host.contains(img.closest('button')))) {
+        hasNativeAction = true;
+      }
+    }
+
+    const fallback = img.currentSrc || img.src || null;
+    return { url: getHdProfilePicUrl(userId, username) || fallback, fallback, hasNativeAction };
+  }
+
+  function openProfilePicViewer(img, host) {
+    if (closeActivePfpOverlay) closeActivePfpOverlay();
+    const { url, fallback } = getProfileAvatarInfo(img, host);
+    if (!url && !fallback) return;
+
+    const overlay = document.createElement('div');
+    overlay.className = 'insta-qol-pfp-overlay';
+    overlay.setAttribute('data-insta-qol', 'pfp-overlay');
+
+    const pic = document.createElement('img');
+    pic.src = url || fallback;
+    if (url && fallback && url !== fallback) {
+      pic.onerror = () => { pic.src = fallback; };
+    }
+    pic.addEventListener('click', (ev) => ev.stopPropagation());
+    overlay.appendChild(pic);
+
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        close();
+      }
+    };
+    const close = () => {
+      window.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      if (closeActivePfpOverlay === close) closeActivePfpOverlay = null;
+    };
+    closeActivePfpOverlay = close;
+
+    overlay.addEventListener('click', close);
+    window.addEventListener('keydown', onKey, true);
+    document.body.appendChild(overlay);
+  }
+
+  function scanProfileAvatar() {
+    for (const img of document.querySelectorAll('header img')) {
+      if (img.closest('[role="dialog"]')) continue;
+      const r = img.getBoundingClientRect();
+      if (r.width < 68 || r.height < 68 || r.width > 260 || Math.abs(r.width - r.height) > 16) continue;
+
+      let host = img.parentElement;
+      for (let el = host, i = 0; i < 4 && el && el.tagName !== 'HEADER'; i++, el = el.parentElement) {
+        const cs = getComputedStyle(el);
+        const er = el.getBoundingClientRect();
+        if (cs.overflow !== 'hidden' && er.width <= r.width + 44 && er.height <= r.height + 44) {
+          host = el;
+          if (cs.position === 'relative') break;
+        }
+      }
+      if (!host) continue;
+
+      const { hasNativeAction } = getProfileAvatarInfo(img, host);
+      const existing = attachedPfpHosts.get(host);
+      if (existing) {
+        existing.img = img;
+        img.classList.toggle('insta-qol-pfp-direct', !hasNativeAction);
+        if (!existing.btn.isConnected) host.appendChild(existing.btn);
+        continue;
+      }
+
+      host.classList.add('insta-qol-pfp-host');
+      img.classList.toggle('insta-qol-pfp-direct', !hasNativeAction);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'insta-qol-pfp-trigger';
+      btn.setAttribute('data-insta-qol', 'pfp-trigger');
+      btn.title = 'View profile picture';
+      btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`;
+
+      const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); };
+      btn.addEventListener('pointerdown', stop);
+      btn.addEventListener('click', (ev) => {
+        stop(ev);
+        const curImg = attachedPfpHosts.get(host)?.img;
+        if (curImg?.isConnected) openProfilePicViewer(curImg, host);
+      });
+      host.appendChild(btn);
+
+      const onEnter = () => host.classList.add('is-hovered');
+      const onLeave = () => host.classList.remove('is-hovered');
+      const onClick = (ev) => {
+        if (ev.button !== 0 || ev.target?.closest?.('[data-insta-qol="pfp-trigger"]')) return;
+        const curImg = attachedPfpHosts.get(host)?.img;
+        if (!curImg?.isConnected) return;
+        const info = getProfileAvatarInfo(curImg, host);
+        if (ev.shiftKey || ev.altKey || !info.hasNativeAction) {
+          stop(ev);
+          openProfilePicViewer(curImg, host);
+        }
+      };
+
+      host.addEventListener('pointerenter', onEnter);
+      host.addEventListener('pointerleave', onLeave);
+      host.addEventListener('click', onClick, true);
+
+      const rec = {
+        img,
+        btn,
+        destroy() {
+          host.removeEventListener('pointerenter', onEnter);
+          host.removeEventListener('pointerleave', onLeave);
+          host.removeEventListener('click', onClick, true);
+          host.classList.remove('insta-qol-pfp-host', 'is-hovered');
+          rec.img?.classList.remove('insta-qol-pfp-direct');
+          btn.remove();
+          attachedPfpHosts.delete(host);
+        },
+      };
+      attachedPfpHosts.set(host, rec);
+      addCleanup(() => rec.destroy());
+    }
+  }
+
+  function installProfilePicViewer() {
+    addCleanup(() => {
+      if (closeActivePfpOverlay) closeActivePfpOverlay();
+      document.querySelectorAll('[data-insta-qol="pfp-overlay"], [data-insta-qol="pfp-trigger"]').forEach((el) => el.remove());
+    });
+  }
+
+  // ============================================================================
+  // 8. Unified DOM & Navigation Observer
   // ============================================================================
   let scanTimer = null;
   function scheduleScan() {
@@ -4540,6 +4768,7 @@
       scanVideos();
       scanPostAudio();
       scanChatModalUi();
+      scanProfileAvatar();
     }, 120);
   }
 
@@ -4586,6 +4815,7 @@
   installChatPopupEnhancements();
   installDmScrollJumpFix();
   installMainReelsSmoothScroll();
+  installProfilePicViewer();
   installObservers();
   scheduleScan();
 
