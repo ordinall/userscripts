@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.14.4
+// @version      1.15.0
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, fixes DM chat sudden scroll-up jumps, snaps main reels wheel scrolling, and adds full-resolution HD profile picture viewing.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -761,6 +761,15 @@
       .insta-qol-side-toggle.is-active {
         background: rgba(255, 255, 255, 0.2);
         border-color: rgba(255, 255, 255, 0.44);
+      }
+      .insta-qol-side-toggle.is-liked {
+        color: #ff3040;
+        background: rgba(255, 48, 64, 0.16);
+        border-color: rgba(255, 48, 64, 0.48);
+      }
+      .insta-qol-side-toggle.is-liked:hover {
+        background: rgba(255, 48, 64, 0.26);
+        border-color: rgba(255, 48, 64, 0.68);
       }
       .insta-qol-chat-react {
         pointer-events: auto !important;
@@ -1941,6 +1950,8 @@
 
   const SVG_CHEVRON_UP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
   const SVG_CHEVRON_DOWN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+  const SVG_HEART_OUTLINE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.792 3.904A4.989 4.989 0 0 1 21.5 9.122c0 3.072-2.652 4.959-5.197 7.222-2.512 2.243-3.865 3.469-4.303 3.752-.477-.309-2.143-1.823-4.303-3.752C5.141 14.072 2.5 12.167 2.5 9.122a4.989 4.989 0 0 1 4.708-5.218 4.21 4.21 0 0 1 3.675 1.941c.84 1.175.98 1.763 1.12 1.763s.278-.588 1.11-1.766a4.17 4.17 0 0 1 3.679-1.938Z"/></svg>';
+  const SVG_HEART_FILLED = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M34.6 3.1c-4.5 0-7.9 1.8-10.6 5.6-2.7-3.7-6.1-5.5-10.6-5.5C6 3.1 0 9.6 0 17.6c0 7.3 5.4 12 10.6 16.5.6.5 1.3 1.1 1.9 1.7l2.3 2c4.4 3.9 6.6 5.9 7.6 6.5.5.3 1.1.5 1.6.5s1.1-.2 1.6-.5c1-.6 2.8-2.2 7.8-6.8l2-1.8c.7-.6 1.3-1.2 2-1.7C42.7 29.6 48 25 48 17.6c0-8-6-14.5-13.4-14.5z" transform="scale(0.5)"/></svg>';
   const SVG_COMMENT_OUTLINE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.656 17.008a9.993 9.993 0 1 0-3.59 3.615L22 22Z"/></svg>';
   const SVG_COMMENT_FILLED = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M20.656 17.008a9.993 9.993 0 1 0-3.59 3.615L22 22Z"/></svg>';
   const SVG_SHARE_NATIVE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.973 20.046 21.77 6.928C22.8 5.195 21.55 3 19.535 3H4.466C2.138 3 .984 5.825 2.646 7.456l4.842 4.752 1.723 7.121c.548 2.266 3.571 2.721 4.762.717Z"/><line x1="7.488" y1="12.208" x2="15.515" y2="7.641"/></svg>';
@@ -3672,8 +3683,9 @@
     // Unified right-edge rail outside the popup:
     //   1) Sender pill ("Sent by You" / "Sent by Them" / group member name)
     //   2) Chat quick reaction bar
-    //   3) Comment icon button (expand/collapse caption & comments)
-    //   4) Share button (triggers Instagram's native Share dialog)
+    //   3) Reel/Post Like button (syncs with & toggles Instagram's native post Like button)
+    //   4) Comment icon button (expand/collapse caption & comments)
+    //   5) Share button (triggers Instagram's native Share dialog)
     // Always stays outside the popup in one consistent place whether comments are open or closed!
     const toggleAnchor = document.createElement('div');
     toggleAnchor.className = 'insta-qol-side-toggle-anchor';
@@ -3687,6 +3699,58 @@
 
     if (senderPill) sideRail.appendChild(senderPill);
     sideControls.appendChild(bar);
+
+    const findNativeLikeButton = () => {
+      const svgs = dialog.querySelectorAll('section svg[aria-label="Like"], section svg[aria-label="Unlike"]');
+      for (let i = 0; i < svgs.length; i++) {
+        const svg = svgs[i];
+        if (svg.closest('[data-insta-qol]') || svg.closest('ul')) continue;
+        const btn = svg.closest('button, [role="button"]');
+        if (btn) return { btn, liked: svg.getAttribute('aria-label') === 'Unlike' };
+      }
+      const allSvgs = dialog.querySelectorAll('svg[aria-label="Like"], svg[aria-label="Unlike"]');
+      for (let i = 0; i < allSvgs.length; i++) {
+        const svg = allSvgs[i];
+        if (svg.closest('[data-insta-qol]') || svg.closest('ul')) continue;
+        if (Number(svg.getAttribute('width') || 0) >= 20) {
+          const btn = svg.closest('button, [role="button"]');
+          if (btn) return { btn, liked: svg.getAttribute('aria-label') === 'Unlike' };
+        }
+      }
+      return null;
+    };
+
+    const likeBtn = document.createElement('button');
+    likeBtn.type = 'button';
+    likeBtn.className = 'insta-qol-side-toggle';
+    likeBtn.setAttribute('data-insta-qol', 'side-like');
+    const syncLikeUi = (overrideLiked = null) => {
+      const nativeInfo = findNativeLikeButton();
+      const liked = overrideLiked !== null ? !!overrideLiked : !!nativeInfo?.liked;
+      likeBtn.innerHTML = liked ? SVG_HEART_FILLED : SVG_HEART_OUTLINE;
+      likeBtn.classList.toggle('is-liked', liked);
+      likeBtn.title = liked ? 'Unlike' : 'Like';
+      likeBtn.setAttribute('aria-label', likeBtn.title);
+      likeBtn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+    };
+    likeBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      popover.classList.remove('is-open');
+      const nativeInfo = findNativeLikeButton();
+      if (nativeInfo?.btn) {
+        syncLikeUi(!nativeInfo.liked);
+        nativeInfo.btn.click();
+        setTimeout(() => syncLikeUi(), 120);
+        setTimeout(() => syncLikeUi(), 400);
+      } else {
+        showNavToast('Like unavailable for this post');
+      }
+    });
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick']) {
+      likeBtn.addEventListener(type, stopNativePropagation);
+    }
+    sideControls.appendChild(likeBtn);
 
     let toggleBtn = null;
     const syncToggleUi = (commentsOpen) => {
@@ -3766,9 +3830,14 @@
     toggleAnchor.appendChild(sideRail);
     row.appendChild(toggleAnchor);
 
+    const refreshAllState = () => {
+      refreshState();
+      syncLikeUi();
+    };
+
     syncCommentsCollapseClass(true);
     syncToggleUi(getSavedCommentsOpen());
-    refreshState();
+    refreshAllState();
 
     // Update persistent right-edge VS Code-style Chat Minimap (never unrenders between reel transitions!)
     updateChatMinimap(dialog, ctx, !chatMinimapShell, false);
@@ -3777,7 +3846,7 @@
       dialog,
       scroller: ctx.scroller,
       bar,
-      refreshState,
+      refreshState: refreshAllState,
       refreshMinimap: () => updateChatMinimap(dialog, ctx, false, true),
       destroy: () => {
         document.removeEventListener('click', onDocClickClosePopover, true);
