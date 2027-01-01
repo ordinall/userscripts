@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.15.0
+// @version      1.15.1
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, fixes DM chat sudden scroll-up jumps, snaps main reels wheel scrolling, and adds full-resolution HD profile picture viewing.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -749,6 +749,9 @@
         pointer-events: auto !important;
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
         transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+      }
+      .insta-qol-side-toggle svg {
+        pointer-events: none;
       }
       .insta-qol-side-toggle:hover {
         background: rgba(46, 46, 52, 0.96);
@@ -3508,6 +3511,7 @@
     const emojiButtons = new Map();
     let customActiveBtn = null;
     let optimisticMyReaction = undefined; // undefined = read from fiber; string | null = optimistic override
+    let lastBadgesKey = '';
 
     const badges = document.createElement('div');
     badges.className = 'insta-qol-chat-react-badges';
@@ -3547,8 +3551,7 @@
         customActiveBtn = null;
       }
 
-      // Show existing reactions summary on this DM message
-      badges.replaceChildren();
+      // Show existing reactions summary on this DM message (only touch DOM when changed!)
       const counts = new Map();
       for (const r of state.parsedReactions) {
         counts.set(r.emoji, (counts.get(r.emoji) || 0) + 1);
@@ -3563,11 +3566,16 @@
           counts.set(optimisticMyReaction, (counts.get(optimisticMyReaction) || 0) + 1);
         }
       }
-      for (const [em, count] of counts.entries()) {
-        const pill = document.createElement('span');
-        pill.className = 'insta-qol-react-pill';
-        pill.textContent = count > 1 ? `${em} ${count}` : em;
-        badges.appendChild(pill);
+      const nextBadgesKey = Array.from(counts.entries()).map(([em, c]) => `${em}:${c}`).join('|');
+      if (nextBadgesKey !== lastBadgesKey) {
+        lastBadgesKey = nextBadgesKey;
+        badges.replaceChildren();
+        for (const [em, count] of counts.entries()) {
+          const pill = document.createElement('span');
+          pill.className = 'insta-qol-react-pill';
+          pill.textContent = count > 1 ? `${em} ${count}` : em;
+          badges.appendChild(pill);
+        }
       }
     };
 
@@ -3724,9 +3732,12 @@
     likeBtn.type = 'button';
     likeBtn.className = 'insta-qol-side-toggle';
     likeBtn.setAttribute('data-insta-qol', 'side-like');
+    let lastLikedState = null;
     const syncLikeUi = (overrideLiked = null) => {
       const nativeInfo = findNativeLikeButton();
       const liked = overrideLiked !== null ? !!overrideLiked : !!nativeInfo?.liked;
+      if (liked === lastLikedState) return;
+      lastLikedState = liked;
       likeBtn.innerHTML = liked ? SVG_HEART_FILLED : SVG_HEART_OUTLINE;
       likeBtn.classList.toggle('is-liked', liked);
       likeBtn.title = liked ? 'Unlike' : 'Like';
@@ -3741,8 +3752,8 @@
       if (nativeInfo?.btn) {
         syncLikeUi(!nativeInfo.liked);
         nativeInfo.btn.click();
-        setTimeout(() => syncLikeUi(), 120);
-        setTimeout(() => syncLikeUi(), 400);
+        setTimeout(() => syncLikeUi(), 180);
+        setTimeout(() => syncLikeUi(), 500);
       } else {
         showNavToast('Like unavailable for this post');
       }
@@ -3753,13 +3764,16 @@
     sideControls.appendChild(likeBtn);
 
     let toggleBtn = null;
+    let lastCommentsOpenState = null;
     const syncToggleUi = (commentsOpen) => {
-      if (toggleBtn) {
-        toggleBtn.innerHTML = commentsOpen ? SVG_COMMENT_FILLED : SVG_COMMENT_OUTLINE;
-        toggleBtn.classList.toggle('is-active', !!commentsOpen);
-        toggleBtn.title = commentsOpen ? 'Hide caption & comments' : 'Show caption & comments';
+      const open = !!commentsOpen;
+      if (toggleBtn && open !== lastCommentsOpenState) {
+        lastCommentsOpenState = open;
+        toggleBtn.innerHTML = open ? SVG_COMMENT_FILLED : SVG_COMMENT_OUTLINE;
+        toggleBtn.classList.toggle('is-active', open);
+        toggleBtn.title = open ? 'Hide caption & comments' : 'Show caption & comments';
         toggleBtn.setAttribute('aria-label', toggleBtn.title);
-        toggleBtn.setAttribute('aria-expanded', commentsOpen ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
       }
     };
 
