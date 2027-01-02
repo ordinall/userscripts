@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.16.0
+// @version      1.16.1
 // @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation + chat session header + headerless live preview inside chat popups, pins favorite people/groups to the top of all Share menus, fixes DM chat sudden scroll-up jumps, snaps main reels wheel scrolling, and adds full-resolution HD profile picture viewing.
 // @author       ordinall
 // @match        https://www.instagram.com/*
@@ -551,6 +551,10 @@
       html.insta-qol-in-chat-modal [data-insta-qol-live-fixed-anc="card"],
       html.insta-qol-live-preview-open [data-insta-qol-live-fixed-anc="card"] {
         position: absolute !important;
+        top: var(--insta-qol-card-top, auto) !important;
+        left: var(--insta-qol-card-left, auto) !important;
+        bottom: auto !important;
+        right: auto !important;
         z-index: auto !important;
       }
       /* Keep sibling page chrome (left nav sidebar z:10, floating inbox pills, etc.) visible above <main> (z:0)
@@ -2885,6 +2889,7 @@
   let lastClickedXmaAnchor = null; // { el, top, ts } — keeps background chat frozen on initial reel open
   let lastChatModalTarget = null; // { scroller, originBtn, msgId, shortCode, boundaryFiber, forceCenter }
   let modalSessionNavigated = false;
+  let pendingOpenFlip = null; // { cardRect, headerIdRect, ts } — FLIP start rects captured on chat card click
 
   function findChatRowListContainer(scroller, fallbackBoundaryFiber) {
     if (!scroller) return null;
@@ -3342,7 +3347,11 @@
     document.querySelectorAll('[data-insta-qol-native-header="1"]').forEach((el) => el.removeAttribute('data-insta-qol-native-header'));
     document.querySelectorAll('[data-insta-qol-native-header-hide="1"]').forEach((el) => el.removeAttribute('data-insta-qol-native-header-hide'));
     document.querySelectorAll('[data-insta-qol-live-ancestor="1"]').forEach((el) => el.removeAttribute('data-insta-qol-live-ancestor'));
-    document.querySelectorAll('[data-insta-qol-live-fixed-anc]').forEach((el) => el.removeAttribute('data-insta-qol-live-fixed-anc'));
+    document.querySelectorAll('[data-insta-qol-live-fixed-anc]').forEach((el) => {
+      el.removeAttribute('data-insta-qol-live-fixed-anc');
+      el.style.removeProperty('--insta-qol-card-top');
+      el.style.removeProperty('--insta-qol-card-left');
+    });
     document.querySelectorAll('[data-insta-qol-behind-modal]').forEach((el) => el.removeAttribute('data-insta-qol-behind-modal'));
   }
 
@@ -4073,6 +4082,12 @@
         if (cs.position === 'fixed') {
           const ar = anc.getBoundingClientRect();
           const isFullVp = ar.width >= window.innerWidth - 40;
+          if (!isFullVp) {
+            const op = anc.offsetParent || document.documentElement;
+            const opr = op.getBoundingClientRect();
+            anc.style.setProperty('--insta-qol-card-top', `${Math.round(ar.top - opr.top)}px`);
+            anc.style.setProperty('--insta-qol-card-left', `${Math.round(ar.left - opr.left)}px`);
+          }
           anc.setAttribute('data-insta-qol-live-fixed-anc', isFullVp ? 'full' : 'card');
         } else if (cs.zIndex !== 'auto') {
           anc.setAttribute('data-insta-qol-live-ancestor', '1');
@@ -4384,9 +4399,15 @@
       if (shell.pendingScrollRaf !== null) cancelAnimationFrame(shell.pendingScrollRaf);
       shell.pendingScrollRaf = requestAnimationFrame(() => {
         shell.pendingScrollRaf = null;
-        if (!activeSlotEl.isConnected) return;
+        if (!activeSlotEl.isConnected || !shell.track.isConnected) return;
         try {
-          activeSlotEl.scrollIntoView({ block: 'center', behavior: instantScroll ? 'instant' : 'smooth' });
+          const tr = shell.track.getBoundingClientRect();
+          const sr = activeSlotEl.getBoundingClientRect();
+          const delta = (sr.top + sr.height * 0.5) - (tr.top + tr.height * 0.5);
+          if (Math.abs(delta) > 2) {
+            const targetTop = Math.max(0, Math.min(shell.track.scrollHeight - shell.track.clientHeight, shell.track.scrollTop + delta));
+            shell.track.scrollTo({ top: targetTop, behavior: instantScroll ? 'instant' : 'smooth' });
+          }
         } catch {}
       });
     }
@@ -4612,6 +4633,96 @@
     toast.__hideTimer = setTimeout(() => {
       toast.classList.remove('is-visible');
     }, 1400);
+  }
+
+  function getHeaderIdentityTarget(headerEl) {
+    if (!headerEl || !headerEl.isConnected) return null;
+    return headerEl.querySelector('a[href], img, canvas, h1, h2, h3, h4') || headerEl;
+  }
+
+  function animateChatModalOpenFlip(flip, mediaCol, sideCol, sideRail, shell) {
+    if (!flip || !mediaCol || !mediaCol.isConnected) return;
+    const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    const dur = 280;
+
+    // 1. FLIP reel/post media column smoothly from the clicked chat card into center stage
+    try {
+      const from = flip.cardRect;
+      const to = mediaCol.getBoundingClientRect();
+      if (from && from.width > 40 && from.height > 40 && to.width > 80 && to.height > 80) {
+        const dx = (from.left + from.width * 0.5) - (to.left + to.width * 0.5);
+        const dy = (from.top + from.height * 0.5) - (to.top + to.height * 0.5);
+        const scale = Math.max(0.24, Math.min(0.95, from.width / to.width));
+        mediaCol.animate(
+          [
+            {
+              transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`,
+              opacity: 0.72,
+            },
+            {
+              transform: 'translate3d(0, 0, 0) scale(1)',
+              opacity: 1,
+            },
+          ],
+          { duration: dur, easing: ease }
+        );
+      }
+    } catch {}
+
+    // 2. Smoothly fade/slide in the comments sidebar (if open), right action rail, minimap, and top scrim
+    try {
+      if (sideCol && sideCol.isConnected && getSavedCommentsOpen()) {
+        sideCol.animate(
+          [
+            { opacity: 0, transform: 'translate3d(-16px, 0, 0)' },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+          ],
+          { duration: 220, delay: 65, easing: ease, fill: 'backwards' }
+        );
+      }
+      if (sideRail && sideRail.isConnected) {
+        sideRail.animate(
+          [
+            { opacity: 0, transform: 'translateY(-50%) translate3d(-10px, 0, 0)' },
+            { opacity: 1, transform: 'translateY(-50%) translate3d(0, 0, 0)' },
+          ],
+          { duration: 210, delay: 75, easing: ease, fill: 'backwards' }
+        );
+      }
+      if (shell?.nav && shell.nav.isConnected) {
+        shell.nav.animate(
+          [
+            { opacity: 0, transform: 'translateY(-50%) translate3d(14px, 0, 0)' },
+            { opacity: 1, transform: 'translateY(-50%) translate3d(0, 0, 0)' },
+          ],
+          { duration: 220, delay: 60, easing: ease, fill: 'backwards' }
+        );
+      }
+      if (shell?.headerBar && shell.headerBar.isConnected) {
+        shell.headerBar.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+      }
+    } catch {}
+
+    // 3. FLIP native chat header smoothly from its chat header slot into the top-left corner
+    try {
+      const headerEl = shell?.liveHeaderEl;
+      const fromH = flip.headerIdRect;
+      if (headerEl && headerEl.isConnected && fromH) {
+        const idTarget = getHeaderIdentityTarget(headerEl);
+        const toH = idTarget ? idTarget.getBoundingClientRect() : headerEl.getBoundingClientRect();
+        const hdx = fromH.left - toH.left;
+        const hdy = fromH.top - toH.top;
+        if (Math.hypot(hdx, hdy) > 8) {
+          headerEl.animate(
+            [
+              { transform: `translate3d(${hdx.toFixed(1)}px, ${hdy.toFixed(1)}px, 0)` },
+              { transform: 'translate3d(0, 0, 0)' },
+            ],
+            { duration: 290, easing: ease }
+          );
+        }
+      }
+    } catch {}
   }
 
   function mountChatModalUi(dialog, ctx) {
@@ -4988,6 +5099,15 @@
     // Update persistent right-edge VS Code-style Chat Minimap (never unrenders between reel transitions!)
     updateChatMinimap(dialog, ctx, !chatMinimapShell, false);
 
+    // Run FLIP open transition once on fresh chat-card open (never during vertical reel-to-reel scrolling)
+    if (pendingOpenFlip && !isNavigatingChatMedia && performance.now() - pendingOpenFlip.ts < 1500) {
+      const flip = pendingOpenFlip;
+      pendingOpenFlip = null;
+      animateChatModalOpenFlip(flip, mediaCol, sideCol, sideRail, chatMinimapShell);
+    } else {
+      pendingOpenFlip = null;
+    }
+
     activeChatModalUi = {
       dialog,
       scroller: ctx.scroller,
@@ -5103,17 +5223,54 @@
 
   function finalizeChatModalClose() {
     lastClickedXmaAnchor = null;
+    pendingOpenFlip = null;
+    const closingHeaderEl = chatMinimapShell?.liveHeaderEl?.isConnected ? chatMinimapShell.liveHeaderEl : null;
+    const closingIdEl = closingHeaderEl ? getHeaderIdentityTarget(closingHeaderEl) : null;
+    const fromHeaderRect = closingIdEl ? closingIdEl.getBoundingClientRect() : null;
+
     destroyChatMinimap();
     releasePinnedRow();
     syncCommentsCollapseClass(false);
+
+    // Smoothly glide ONLY the identity element (avatar + name) back from top-left into its chat header spot
+    // so the header's bottom border stays anchored cleanly while action buttons fade gently back in
+    if (closingHeaderEl && closingHeaderEl.isConnected && closingIdEl && fromHeaderRect) {
+      try {
+        const toHeaderRect = closingIdEl.getBoundingClientRect();
+        const hdx = fromHeaderRect.left - toHeaderRect.left;
+        const hdy = fromHeaderRect.top - toHeaderRect.top;
+        if (Math.hypot(hdx, hdy) > 10 && toHeaderRect.width > 0) {
+          closingIdEl.animate(
+            [
+              { transform: `translate3d(${hdx.toFixed(1)}px, ${hdy.toFixed(1)}px, 0)` },
+              { transform: 'translate3d(0, 0, 0)' },
+            ],
+            { duration: 250, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          );
+          const svgs = closingHeaderEl.querySelectorAll('svg[aria-label]');
+          for (let i = 0; i < svgs.length; i++) {
+            const label = svgs[i].getAttribute('aria-label') || '';
+            if (/^(Audio Call|Video Call|Conversation information|Go Back|Back|Expand|Close)/i.test(label)) {
+              const btn = svgs[i].closest('button, [role="button"]');
+              btn?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: 90, easing: 'ease-out', fill: 'backwards' });
+            }
+          }
+        }
+      } catch {}
+    }
+
     const target = lastChatModalTarget;
     const sc = lastChatModalScroller;
+    const didNavigate = !!(modalSessionNavigated || target?.forceCenter);
     lastChatModalTarget = null;
     lastChatModalScroller = null;
-    if (target || sc) {
-      centerClosedReelInChat(target, sc);
-    }
     modalSessionNavigated = false;
+    if (didNavigate && (target || sc)) {
+      centerClosedReelInChat(target, sc);
+    } else if (sc && sc.isConnected) {
+      syncVisibleChatRows(sc);
+      setTimeout(() => { if (sc.isConnected) syncVisibleChatRows(sc); }, 80);
+    }
   }
 
   function scanChatModalUi() {
@@ -6232,6 +6389,19 @@
     return wrap;
   }
 
+  function scrollChildIntoScrollerCenter(scroller, el) {
+    if (!scroller || !el || !scroller.isConnected || !el.isConnected) return;
+    const sr = scroller.getBoundingClientRect();
+    const rr = el.getBoundingClientRect();
+    if (sr.height < 20 || rr.height < 1) return;
+    const deltaY = (rr.top + rr.height * 0.5) - (sr.top + sr.height * 0.5);
+    if (Math.abs(deltaY) > 2) {
+      dmWheelStates.get(scroller)?.cancel();
+      const minST = -(scroller.scrollHeight - scroller.clientHeight);
+      scroller.scrollTop = Math.max(minST, Math.min(0, scroller.scrollTop + deltaY));
+    }
+  }
+
   async function openCardAndVerify(scroller, card) {
     if (!card) return null;
     let btn = card.btn;
@@ -6249,7 +6419,7 @@
     const sr = scroller.getBoundingClientRect();
     const inView = br.bottom > sr.top + 10 && br.top < sr.bottom - 10;
     if (!inView) {
-      try { btn.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
+      try { scrollChildIntoScrollerCenter(scroller, btn); } catch {}
       await new Promise((r) => setTimeout(r, 20));
       if (!btn.isConnected || btn.getBoundingClientRect().height < 40) {
         const fresh = collectMountedXmaCards(scroller).find(
@@ -6386,6 +6556,7 @@
 
     isNavigatingChatMedia = true;
     lastClickedXmaAnchor = null;
+    pendingOpenFlip = null;
     modalSessionNavigated = true;
     lastChatNavTime = now;
     pauseBackgroundFeedVideos();
@@ -6528,7 +6699,7 @@
 
         // Force-hydrate dehydrated IGDVisibilityAware rows (height: 0) via Instagram's own setIsPinned(true)!
         const unpin = pinRowForHydration(rowEl);
-        try { rowEl.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
+        try { scrollChildIntoScrollerCenter(scroller, rowEl); } catch {}
 
         // Wait microtask-fast for React to commit the hydrated XMA button inside rowEl
         const card = await waitForDomCondition(() => {
@@ -6743,7 +6914,7 @@
         const origRow = findMessageRowElement(scroller, null, msgId, ctx.boundaryFiber);
         const origUnpin = origRow ? pinRowForHydration(origRow) : null;
         if (origRow) {
-          try { origRow.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
+          try { scrollChildIntoScrollerCenter(scroller, origRow); } catch {}
           await new Promise((r) => setTimeout(r, 40));
         }
         const orig = (origRow && findXmaCardInsideRow(origRow, scroller)) || collectMountedXmaCards(scroller).find(
@@ -8066,9 +8237,34 @@
         if (getFiberName(f).includes('IGDMessageListXMAPressable')) {
           lastChatXmaClickTs = performance.now();
           modalSessionNavigated = false;
+          const cardRect = btn.getBoundingClientRect();
           lastClickedXmaAnchor = {
             el: btn,
-            top: btn.getBoundingClientRect().top,
+            top: cardRect.top,
+            ts: lastChatXmaClickTs,
+          };
+          // Capture exact pre-open card & native header rects for shared-element FLIP open animation
+          let headerIdRect = null;
+          try {
+            let sc = btn.parentElement;
+            while (sc && sc !== document.body) {
+              const cs = getComputedStyle(sc);
+              if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') break;
+              sc = sc.parentElement;
+            }
+            const fullBox = sc && sc !== document.body ? findLiveChatContainer(sc) : null;
+            const { header } = fullBox ? findLiveChatHeaderAndBody(fullBox, sc) : { header: null };
+            const idEl = getHeaderIdentityTarget(header);
+            if (idEl) {
+              const hr = idEl.getBoundingClientRect();
+              if (hr.width > 0 && hr.height > 0) {
+                headerIdRect = { left: hr.left, top: hr.top, width: hr.width, height: hr.height };
+              }
+            }
+          } catch {}
+          pendingOpenFlip = {
+            cardRect: { left: cardRect.left, top: cardRect.top, width: cardRect.width, height: cardRect.height },
+            headerIdRect,
             ts: lastChatXmaClickTs,
           };
           markChatModalOpening();
