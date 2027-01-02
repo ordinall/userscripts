@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Instagram QoL
 // @namespace    https://www.instagram.com/
-// @version      1.15.1
-// @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation inside chat popups, fixes DM chat sudden scroll-up jumps, snaps main reels wheel scrolling, and adds full-resolution HD profile picture viewing.
+// @version      1.16.0
+// @description  Adds a native-style seek bar and keyboard seeking to Instagram reels/videos, fixes chat reel popups restarting from the beginning when clicked, restores missing music playback on photo/carousel posts, adds one-click DM message emoji reactions + scrollable reel/post navigation + chat session header + headerless live preview inside chat popups, pins favorite people/groups to the top of all Share menus, fixes DM chat sudden scroll-up jumps, snaps main reels wheel scrolling, and adds full-resolution HD profile picture viewing.
 // @author       ordinall
 // @match        https://www.instagram.com/*
 // @downloadURL  https://raw.githubusercontent.com/ordinall/userscripts/main/insta-qol/insta-qol.user.js
@@ -536,12 +536,39 @@
         background: rgba(255, 255, 255, 0.25);
       }
       /* Live native Instagram chat elevated cleanly as the zoomed hover preview (no scrollbar, 100% native UI) */
+      html.insta-qol-in-chat-modal [data-insta-qol-live-ancestor="1"],
       html.insta-qol-live-preview-open [data-insta-qol-live-ancestor="1"] {
         z-index: auto !important;
       }
-      html.insta-qol-live-preview-open [data-insta-qol-live-fixed-anc="1"] {
+      html.insta-qol-in-chat-modal [data-insta-qol-live-fixed-anc="full"],
+      html.insta-qol-live-preview-open [data-insta-qol-live-fixed-anc="full"] {
+        position: absolute !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        z-index: auto !important;
+      }
+      html.insta-qol-in-chat-modal [data-insta-qol-live-fixed-anc="card"],
+      html.insta-qol-live-preview-open [data-insta-qol-live-fixed-anc="card"] {
         position: absolute !important;
         z-index: auto !important;
+      }
+      /* Keep sibling page chrome (left nav sidebar z:10, floating inbox pills, etc.) visible above <main> (z:0)
+         yet strictly BEHIND Instagram's modal overlay backdrop (z:3) */
+      html.insta-qol-in-chat-modal [data-insta-qol-behind-modal="1"],
+      html.insta-qol-live-preview-open [data-insta-qol-behind-modal="1"] {
+        isolation: isolate !important;
+        z-index: 1 !important;
+      }
+      html.insta-qol-in-chat-modal [data-insta-qol-behind-modal="static"],
+      html.insta-qol-live-preview-open [data-insta-qol-behind-modal="static"] {
+        position: relative !important;
+        isolation: isolate !important;
+        z-index: 1 !important;
+      }
+      html.insta-qol-in-chat-modal:not(.insta-qol-live-preview-open) [data-insta-qol-live-chat="1"] {
+        margin-top: var(--insta-qol-header-h, 0px) !important;
+        height: calc(100% - var(--insta-qol-header-h, 0px)) !important;
       }
       html.insta-qol-live-preview-open [data-insta-qol-live-chat="1"] {
         position: fixed !important;
@@ -555,6 +582,8 @@
         max-width: 416px !important;
         height: 78vh !important;
         max-height: 78vh !important;
+        display: flex !important;
+        flex-direction: column !important;
         z-index: 16 !important;
         border-radius: 16px !important;
         background: #0c1014 !important;
@@ -563,21 +592,248 @@
         overflow: hidden !important;
         pointer-events: auto !important;
       }
+      html.insta-qol-live-preview-open [data-insta-qol-live-header="1"] {
+        display: none !important;
+      }
       html.insta-qol-live-preview-open [data-insta-qol-live-scroller="1"] {
         scrollbar-width: none !important;
       }
       html.insta-qol-live-preview-open [data-insta-qol-live-scroller="1"]::-webkit-scrollbar {
         display: none !important;
       }
-      /* Keep native Instagram reaction pickers / emoji pickers / menus / tooltips triggered from
-         the live chat cleanly ABOVE the reel modal (z:3), minimap (z:15), and live chat (z:16).
+      /* Elevate Instagram's ACTUAL native chat header identity (story ring, avatar, profile link, live status)
+         to the top-left of the chat reel view, while hiding call/video/info/back/expand/close buttons */
+      html.insta-qol-in-chat-modal [data-insta-qol-native-header="1"] {
+        position: fixed !important;
+        top: 8px !important;
+        left: 14px !important;
+        right: auto !important;
+        bottom: auto !important;
+        width: auto !important;
+        max-width: min(360px, calc(100vw - 84px)) !important;
+        height: auto !important;
+        min-height: 0 !important;
+        z-index: 14 !important;
+        background: linear-gradient(
+          to right,
+          rgba(12, 16, 20, 0.88) 0%,
+          rgba(12, 16, 20, 0.68) 72%,
+          rgba(12, 16, 20, 0) 100%
+        ) !important;
+        border: none !important;
+        border-radius: 999px !important;
+        padding: 8px 22px 8px 12px !important;
+        margin: 0 !important;
+        pointer-events: auto !important;
+        overflow: visible !important;
+        box-shadow: none !important;
+      }
+      html.insta-qol-in-chat-modal [data-insta-qol-native-header="1"] > div,
+      html.insta-qol-in-chat-modal [data-insta-qol-native-header="1"] > div > div,
+      html.insta-qol-in-chat-modal [data-insta-qol-native-header="1"] > div > div > div {
+        border: none !important;
+        border-bottom: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        box-shadow: none !important;
+      }
+      html.insta-qol-in-chat-modal [data-insta-qol-native-header="1"] h1,
+      html.insta-qol-in-chat-modal [data-insta-qol-native-header="1"] h2,
+      html.insta-qol-in-chat-modal [data-insta-qol-native-header="1"] span {
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.82) !important;
+      }
+      html.insta-qol-in-chat-modal [data-insta-qol-native-header-hide="1"] {
+        display: none !important;
+      }
+      /* Transparent top-of-screen gradient scrim + close button (fallback identity only if native header absent) */
+      .insta-qol-chat-header {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 76px;
+        z-index: 13;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 10px 0 16px;
+        box-sizing: border-box;
+        background: linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0.64) 0%,
+          rgba(0, 0, 0, 0.26) 52%,
+          rgba(0, 0, 0, 0) 100%
+        );
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+        pointer-events: none;
+      }
+      .insta-qol-chat-header.has-native-header {
+        justify-content: flex-end;
+      }
+      .insta-qol-chat-header.has-native-header .insta-qol-chat-header-id {
+        display: none;
+      }
+      .insta-qol-chat-header-id {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        max-width: min(340px, calc(100vw - 84px));
+        padding: 6px 20px 6px 8px;
+        border-radius: 999px;
+        background: linear-gradient(
+          to right,
+          rgba(12, 16, 20, 0.88) 0%,
+          rgba(12, 16, 20, 0.68) 72%,
+          rgba(12, 16, 20, 0) 100%
+        );
+        pointer-events: auto;
+      }
+      .insta-qol-chat-header-avatar {
+        position: relative;
+        width: 36px;
+        height: 36px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .insta-qol-chat-header-avatar img {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .insta-qol-chat-header-avatar.is-group {
+        width: 38px;
+        height: 38px;
+      }
+      .insta-qol-chat-header-avatar.is-group img {
+        position: absolute;
+        width: 25px;
+        height: 25px;
+      }
+      .insta-qol-chat-header-avatar.is-group img:first-child {
+        top: 0;
+        left: 0;
+      }
+      .insta-qol-chat-header-avatar.is-group img:nth-child(2) {
+        bottom: 0;
+        right: 0;
+        box-shadow: 0 0 0 2px #0c1014;
+      }
+      .insta-qol-chat-header-fallback {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: rgba(24, 28, 34, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        color: #f5f5f5;
+        font-size: 15px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .insta-qol-chat-header-active-dot {
+        position: absolute;
+        right: -1px;
+        bottom: -1px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #1cd164;
+        border: 2px solid #0c1014;
+        box-sizing: border-box;
+      }
+      .insta-qol-chat-header-meta {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-width: 0;
+        gap: 1px;
+      }
+      .insta-qol-chat-header-name-row {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+      }
+      .insta-qol-chat-header-name {
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.25;
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.82);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .insta-qol-chat-header-verified {
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65));
+      }
+      .insta-qol-chat-header-sub {
+        color: rgba(235, 235, 240, 0.78);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 1.25;
+        text-shadow: 0 1px 5px rgba(0, 0, 0, 0.82);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .insta-qol-chat-header-close {
+        width: 34px;
+        height: 34px;
+        flex-shrink: 0;
+        border: none;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(12, 16, 20, 0.84) 0%, rgba(12, 16, 20, 0.36) 68%, transparent 100%);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        padding: 0;
+        pointer-events: auto;
+        filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.65));
+        transition: background-color 0.14s ease, transform 0.12s ease;
+      }
+      .insta-qol-chat-header-close:hover {
+        background: rgba(255, 255, 255, 0.18);
+      }
+      .insta-qol-chat-header-close:active {
+        transform: scale(0.92);
+      }
+      /* Keep native Instagram reaction pickers / emoji pickers / Share dialogs / menus / tooltips
+         cleanly ABOVE the reel modal (z:3), top header (z:14), minimap (z:15), and live chat (z:16).
          (Uses [data-insta-qol-chat-modal="1"] to avoid invalid nested :has() selectors!) */
-      html.insta-qol-live-preview-open div:not([data-insta-qol-live-chat="1"]):not(:has([data-insta-qol-live-chat="1"])):not(:has([data-insta-qol-chat-modal="1"])):has([role="dialog"]:not([data-insta-qol-chat-modal="1"])),
+      html.insta-qol-in-chat-modal div:not([data-insta-qol-live-chat="1"]):not(:has([data-insta-qol-live-chat="1"])):not(:has([data-insta-qol-chat-modal="1"])):has([role="dialog"]:not([data-insta-qol-chat-modal="1"]):not(:has(article))),
+      html.insta-qol-in-chat-modal div:not([data-insta-qol-live-chat="1"]):not(:has([data-insta-qol-live-chat="1"])):not(:has([data-insta-qol-chat-modal="1"])):has([role="menu"]),
+      html.insta-qol-in-chat-modal div:not([data-insta-qol-live-chat="1"]):not(:has([data-insta-qol-live-chat="1"])):not(:has([data-insta-qol-chat-modal="1"])):has([role="listbox"]),
+      html.insta-qol-in-chat-modal [role="menu"],
+      html.insta-qol-in-chat-modal [role="listbox"],
+      html.insta-qol-in-chat-modal [role="dialog"]:not([data-insta-qol-chat-modal="1"]):not(:has(article)),
+      html.insta-qol-live-preview-open div:not([data-insta-qol-live-chat="1"]):not(:has([data-insta-qol-live-chat="1"])):not(:has([data-insta-qol-chat-modal="1"])):has([role="dialog"]:not([data-insta-qol-chat-modal="1"]):not(:has(article))),
       html.insta-qol-live-preview-open div:not([data-insta-qol-live-chat="1"]):not(:has([data-insta-qol-live-chat="1"])):not(:has([data-insta-qol-chat-modal="1"])):has([role="menu"]),
       html.insta-qol-live-preview-open div:not([data-insta-qol-live-chat="1"]):not(:has([data-insta-qol-live-chat="1"])):not(:has([data-insta-qol-chat-modal="1"])):has([role="listbox"]),
       html.insta-qol-live-preview-open [role="menu"],
       html.insta-qol-live-preview-open [role="listbox"],
-      html.insta-qol-live-preview-open [role="dialog"]:not([data-insta-qol-chat-modal="1"]) {
+      html.insta-qol-live-preview-open [role="dialog"]:not([data-insta-qol-chat-modal="1"]):not(:has(article)) {
         z-index: 40 !important;
       }
       /* Invisible hover bridge spanning the gap between the live chat and the minimap */
@@ -615,6 +871,18 @@
         background: rgba(12, 16, 20, 0.7);
         pointer-events: none;
         display: none;
+      }
+      .insta-qol-bg-chat-snapshot {
+        position: fixed;
+        z-index: 1;
+        overflow: hidden;
+        background: #0c1014;
+        pointer-events: none !important;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .insta-qol-bg-chat-snapshot * {
+        pointer-events: none !important;
       }
       .insta-qol-ghost-stage {
         position: fixed;
@@ -821,8 +1089,9 @@
         top: 50%;
         transform: translateY(-50%);
       }
-      /* Collapsible Caption & Comments Sidebar (applies on Frame 0 so scrolling never flashes) */
+      /* Collapsible Caption & Comments Sidebar (applies on Frame 0 so opening & scrolling never flash) */
       html.insta-qol-in-chat-modal.insta-qol-comments-collapsed [role="dialog"] article > div > div:nth-child(2):not([data-insta-qol]),
+      html.insta-qol-chat-opening.insta-qol-comments-collapsed [role="dialog"] article > div > div:nth-child(2):not([data-insta-qol]),
       html.insta-qol-in-chat-modal.insta-qol-comments-collapsed [data-insta-qol-side-col="1"] {
         flex: 0 0 0px !important;
         width: 0px !important;
@@ -836,6 +1105,7 @@
         margin: 0 !important;
       }
       html.insta-qol-in-chat-modal.insta-qol-comments-collapsed [role="dialog"] article > div > div:first-child:not([data-insta-qol]),
+      html.insta-qol-chat-opening.insta-qol-comments-collapsed [role="dialog"] article > div > div:first-child:not([data-insta-qol]),
       html.insta-qol-in-chat-modal.insta-qol-comments-collapsed [data-insta-qol-media-col="1"] {
         border-radius: 16px !important;
       }
@@ -854,7 +1124,9 @@
       /* Suppress Instagram's native 0.1s fade-in/zoom-out modal animation (x1saec3i-B)
          for the entire lifetime of a chat modal so it NEVER plays on mount or re-triggers later! */
       html.insta-qol-in-chat-modal [role="dialog"],
-      html.insta-qol-in-chat-modal [role="dialog"] div:not([class*="insta-qol"]) {
+      html.insta-qol-in-chat-modal [role="dialog"] div:not([class*="insta-qol"]),
+      html.insta-qol-chat-opening [role="dialog"],
+      html.insta-qol-chat-opening [role="dialog"] div:not([class*="insta-qol"]) {
         animation: none !important;
       }
       @keyframes insta-qol-bounce-up {
@@ -935,6 +1207,257 @@
         max-height: 90vh;
         border-radius: 10px;
         object-fit: contain;
+      }
+      /* Share List Favorites / Pin to Top (List & Grid share menus across Instagram) */
+      [data-insta-qol-share-container="list"] {
+        display: flex !important;
+        flex-direction: column !important;
+      }
+      [data-insta-qol-share-item="list"],
+      [data-insta-qol-share-item="grid"] {
+        position: relative !important;
+      }
+      [data-insta-qol-share-item="list"].insta-qol-share-pinned {
+        box-shadow: inset 3px 0 0 rgba(247, 185, 40, 0.85);
+        background: rgba(247, 185, 40, 0.045);
+      }
+      .insta-qol-share-pin-btn {
+        position: absolute;
+        z-index: 6;
+        border: none;
+        border-radius: 50%;
+        background: transparent;
+        color: rgba(220, 224, 230, 0.72);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        cursor: pointer;
+        pointer-events: auto !important;
+        opacity: 0;
+        transition: opacity 0.14s ease, transform 0.12s ease, background-color 0.14s ease, color 0.14s ease;
+      }
+      .insta-qol-share-pin-btn.is-list {
+        right: 52px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 28px;
+        height: 28px;
+      }
+      .insta-qol-share-pin-btn.is-list:hover {
+        background: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
+        transform: translateY(-50%) scale(1.1);
+      }
+      .insta-qol-share-pin-btn.is-list:active {
+        transform: translateY(-50%) scale(0.92);
+      }
+      .insta-qol-share-pin-btn.is-grid {
+        top: 4px;
+        right: 10px;
+        width: 24px;
+        height: 24px;
+        background: rgba(20, 22, 26, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+      }
+      .insta-qol-share-pin-btn.is-grid:hover {
+        background: rgba(34, 38, 46, 0.96);
+        color: #ffffff;
+        transform: scale(1.1);
+      }
+      .insta-qol-share-pin-btn.is-grid:active {
+        transform: scale(0.92);
+      }
+      [data-insta-qol-share-item="list"]:hover .insta-qol-share-pin-btn,
+      [data-insta-qol-share-item="grid"]:hover .insta-qol-share-pin-btn,
+      .insta-qol-share-pin-btn:focus-visible,
+      .insta-qol-share-pin-btn.is-pinned {
+        opacity: 1;
+      }
+      .insta-qol-share-pin-btn.is-pinned {
+        color: #f7b928;
+      }
+      .insta-qol-share-pin-btn.is-grid.is-pinned {
+        border-color: rgba(247, 185, 40, 0.52);
+        background: rgba(24, 22, 16, 0.9);
+      }
+      /* Synthetic pinned items (for pinned people/groups not in Instagram's default top-20 recents) */
+      .insta-qol-share-synth-list {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        height: 60px;
+        padding: 8px 16px;
+        box-sizing: border-box;
+        cursor: pointer;
+        user-select: none;
+        -webkit-user-select: none;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        border-radius: 8px;
+        transition: background-color 0.12s ease;
+      }
+      .insta-qol-share-synth-list:hover {
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .insta-qol-share-synth-list-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+        flex: 1 1 auto;
+        padding-right: 42px;
+      }
+      .insta-qol-share-synth-av {
+        position: relative;
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .insta-qol-share-synth-av img {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .insta-qol-share-synth-av.is-group img {
+        position: absolute;
+        width: 30px;
+        height: 30px;
+      }
+      .insta-qol-share-synth-av.is-group img:first-child {
+        top: 0;
+        left: 0;
+      }
+      .insta-qol-share-synth-av.is-group img:nth-child(2) {
+        bottom: 0;
+        right: 0;
+        box-shadow: 0 0 0 2px #262626;
+      }
+      .insta-qol-share-synth-fb {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.12);
+        color: #f5f5f5;
+        font-size: 16px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .insta-qol-share-synth-meta {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: 2px;
+      }
+      .insta-qol-share-synth-title {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        color: #f5f5f5;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.25;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .insta-qol-share-synth-sub {
+        color: #a8a8a8;
+        font-size: 13px;
+        line-height: 1.25;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .insta-qol-share-synth-radio {
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        border: 1.5px solid rgba(255, 255, 255, 0.65);
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #ffffff;
+        transition: background-color 0.12s ease, border-color 0.12s ease;
+      }
+      .insta-qol-share-synth-radio.is-selected {
+        background: #0095f6;
+        border-color: #0095f6;
+      }
+      .insta-qol-share-synth-grid {
+        position: relative;
+        width: 114px;
+        min-height: 132px;
+        padding: 10px 8px 6px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        user-select: none;
+        -webkit-user-select: none;
+        border-radius: 12px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        transition: background-color 0.12s ease;
+      }
+      .insta-qol-share-synth-grid:hover {
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .insta-qol-share-synth-grid .insta-qol-share-synth-av {
+        width: 74px;
+        height: 74px;
+      }
+      .insta-qol-share-synth-grid .insta-qol-share-synth-av img {
+        width: 74px;
+        height: 74px;
+      }
+      .insta-qol-share-synth-grid .insta-qol-share-synth-av.is-group img {
+        width: 52px;
+        height: 52px;
+      }
+      .insta-qol-share-synth-grid-check {
+        position: absolute;
+        right: -2px;
+        bottom: -2px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #0095f6;
+        border: 2px solid #262626;
+        color: #ffffff;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+      }
+      .insta-qol-share-synth-grid.is-selected .insta-qol-share-synth-grid-check {
+        display: flex;
+      }
+      .insta-qol-share-synth-grid-name {
+        width: 98px;
+        color: #f5f5f5;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 1.3;
+        text-align: center;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        word-break: break-word;
       }
     `;
     (document.head || document.documentElement).appendChild(style);
@@ -1958,9 +2481,29 @@
   const SVG_COMMENT_OUTLINE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.656 17.008a9.993 9.993 0 1 0-3.59 3.615L22 22Z"/></svg>';
   const SVG_COMMENT_FILLED = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M20.656 17.008a9.993 9.993 0 1 0-3.59 3.615L22 22Z"/></svg>';
   const SVG_SHARE_NATIVE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.973 20.046 21.77 6.928C22.8 5.195 21.55 3 19.535 3H4.466C2.138 3 .984 5.825 2.646 7.456l4.842 4.752 1.723 7.121c.548 2.266 3.571 2.721 4.762.717Z"/><line x1="7.488" y1="12.208" x2="15.515" y2="7.641"/></svg>';
+  const SVG_CLOSE_MODAL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+  const SVG_VERIFIED_BADGE = '<svg viewBox="0 0 40 40" width="13" height="13" fill="#0095f6" aria-label="Verified"><path d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z" fill-rule="evenodd"/></svg>';
 
   const COMMENTS_OPEN_STORAGE_KEY = 'insta_qol_comments_open';
   let commentsAnimTimer = null;
+  let chatOpeningTimer = null;
+
+  function markChatModalOpening() {
+    const root = document.documentElement;
+    root.classList.add('insta-qol-chat-opening');
+    root.classList.toggle('insta-qol-comments-collapsed', !getSavedCommentsOpen());
+    clearTimeout(chatOpeningTimer);
+    chatOpeningTimer = setTimeout(() => {
+      chatOpeningTimer = null;
+      root.classList.remove('insta-qol-chat-opening');
+    }, 1800);
+  }
+
+  function clearChatModalOpening() {
+    clearTimeout(chatOpeningTimer);
+    chatOpeningTimer = null;
+    document.documentElement.classList.remove('insta-qol-chat-opening');
+  }
 
   function getSavedCommentsOpen() {
     try {
@@ -1989,6 +2532,7 @@
     const root = document.documentElement;
     root.classList.toggle('insta-qol-in-chat-modal', !!inChatModal);
     root.classList.toggle('insta-qol-comments-collapsed', !getSavedCommentsOpen());
+    if (inChatModal) clearChatModalOpening();
   }
 
   function getFiberName(f) {
@@ -2228,6 +2772,7 @@
       originBtn,
       scroller,
       msgId,
+      threadRefId,
       senderInfo,
       shortCode: xmaProps?.shortCode || null,
       targetId: xmaProps?.targetId || null,
@@ -2337,6 +2882,9 @@
   let activeChatModalUi = null; // { dialog, scroller, bar, refreshState, destroy }
   let chatMinimapShell = null; // Persistent 1:1 scaled mini-chat mirror across reel transitions
   let lastChatXmaClickTs = 0;
+  let lastClickedXmaAnchor = null; // { el, top, ts } — keeps background chat frozen on initial reel open
+  let lastChatModalTarget = null; // { scroller, originBtn, msgId, shortCode, boundaryFiber, forceCenter }
+  let modalSessionNavigated = false;
 
   function findChatRowListContainer(scroller, fallbackBoundaryFiber) {
     if (!scroller) return null;
@@ -2470,6 +3018,222 @@
     return best;
   }
 
+  function findLiveChatHeaderAndBody(liveChatBox, scroller) {
+    if (!liveChatBox || !scroller || !liveChatBox.isConnected) return { header: null, body: null };
+    let bodyBox = scroller;
+    while (bodyBox && bodyBox !== liveChatBox && bodyBox !== document.body) {
+      if (bodyBox.querySelector('[role="textbox"], [contenteditable="true"]')) break;
+      bodyBox = bodyBox.parentElement;
+    }
+    if (!bodyBox || bodyBox === document.body) return { header: null, body: null };
+
+    let cur = bodyBox;
+    while (cur && cur !== liveChatBox && cur.parentElement) {
+      let prev = cur.previousElementSibling;
+      while (prev) {
+        if (!prev.contains(scroller) && !prev.querySelector('[role="textbox"], [contenteditable="true"]')) {
+          const r = prev.getBoundingClientRect();
+    if (
+      prev.getAttribute('data-insta-qol-live-header') === '1' ||
+      prev.getAttribute('data-insta-qol-native-header') === '1' ||
+      (r.height >= 28 && r.height <= 160 && r.width >= 180)
+    ) {
+      return { header: prev, body: cur };
+    }
+        }
+        prev = prev.previousElementSibling;
+      }
+      cur = cur.parentElement;
+    }
+    return { header: null, body: null };
+  }
+
+  function isActionIconControl(el) {
+    if (!el || !(el instanceof Element)) return false;
+    const btn = el.closest('button, [role="button"]');
+    if (!btn) return false;
+    const svgs = btn.querySelectorAll('svg[aria-label]');
+    for (let i = 0; i < svgs.length; i++) {
+      const label = svgs[i].getAttribute('aria-label') || '';
+      if (/^(Audio Call|Video Call|Conversation information|Go Back|Back|Expand|Close|Minimize|Close chat)/i.test(label)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function extractChatHeaderInfo(headerEl, ctx) {
+    const avatars = [];
+    const seenAvatars = new Set();
+    let title = '';
+    let subtitle = '';
+    let isVerified = false;
+    let isActiveNow = false;
+    let isGroup = false;
+
+    if (headerEl && headerEl.isConnected) {
+      const imgs = headerEl.querySelectorAll('img');
+      for (let i = 0; i < imgs.length && avatars.length < 2; i++) {
+        const im = imgs[i];
+        if (isActionIconControl(im)) continue;
+        const src = im.currentSrc || im.getAttribute('src') || '';
+        if (!src || src.startsWith('data:') || seenAvatars.has(src)) continue;
+        const wAttr = Number(im.getAttribute('width') || 0);
+        if (wAttr > 0 && wAttr < 20) continue;
+        seenAvatars.add(src);
+        avatars.push(src);
+      }
+
+      isVerified = !!headerEl.querySelector('svg[aria-label="Verified"]');
+
+      // Extract title & subtitle using textContent (works even while headerEl is display:none!)
+      const heading = headerEl.querySelector('h1, h2, h3, h4');
+      if (heading && !isActionIconControl(heading)) {
+        title = (heading.textContent || '').trim();
+      }
+
+      const textLines = [];
+      const seenText = new Set();
+      const spans = headerEl.querySelectorAll('h1, h2, h3, h4, span, a');
+      for (let i = 0; i < spans.length; i++) {
+        const s = spans[i];
+        if (isActionIconControl(s) || s.closest('svg')) continue;
+        // Prefer leaf text nodes so parent containers don't concatenate title+subtitle
+        if (s.querySelector('h1, h2, h3, h4, span, a')) continue;
+        const t = (s.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!t || seenText.has(t)) continue;
+        if (/^(Audio Call|Video Call|Conversation information|Go Back|Back|Expand|Close|Verified)$/i.test(t)) continue;
+        seenText.add(t);
+        textLines.push(t);
+      }
+
+      if (!title && textLines.length > 0) {
+        title = textLines[0];
+      }
+      for (let i = 0; i < textLines.length; i++) {
+        if (textLines[i] !== title) {
+          subtitle = textLines[i];
+          break;
+        }
+      }
+
+      if (/^active\s+now$/i.test(subtitle)) {
+        isActiveNow = true;
+      } else if (headerEl.querySelector('[aria-label*="Active now" i], [aria-label*="Online" i]')) {
+        isActiveNow = true;
+      } else {
+        // Detect Instagram's small green active dot inside the header avatar container (when header is visible)
+        const divs = headerEl.querySelectorAll('div, span');
+        for (let i = 0; i < divs.length; i++) {
+          const d = divs[i];
+          const r = d.getBoundingClientRect();
+          if (r.width >= 6 && r.width <= 16 && r.height >= 6 && r.height <= 16 && Math.abs(r.width - r.height) <= 2) {
+            const bg = getComputedStyle(d).backgroundColor || '';
+            const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+            if (m) {
+              const red = Number(m[1]);
+              const green = Number(m[2]);
+              const blue = Number(m[3]);
+              if (green >= 140 && green > red * 1.4 && green > blue * 1.2) {
+                isActiveNow = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Enrich & fallback via Relay thread record (especially helpful in floating mini-chat where username subtitle is omitted)
+    try {
+      const runtime = ctx?.xmaFiber ? extractXmaRuntime(ctx.xmaFiber) : null;
+      const source = runtime?.relayEnv?.getStore?.()?.getSource?.();
+      const threadRec = source && ctx?.threadRefId ? source.get(ctx.threadRefId) : null;
+      if (threadRec) {
+        const viewer = safeRequire('PolarisViewer');
+        const viewerId = String(threadRec.viewer_id || viewer?.id || '');
+        const allUsers = (threadRec.users?.__refs || []).map((uRef) => {
+          const u = source.get(uRef);
+          const ud = u?.user_dict?.__ref ? source.get(u.user_dict.__ref) : null;
+          return {
+            igid: u?.igid != null ? String(u.igid) : '',
+            name: u?.name || ud?.full_name || ud?.username || '',
+            username: ud?.username || '',
+            pfp: ud?.profile_pic_url || '',
+            isVerified: !!ud?.is_verified,
+          };
+        });
+        const others = allUsers.filter((u) => !viewerId || u.igid !== viewerId);
+        isGroup = Boolean(threadRec.is_group) || others.length > 1;
+
+        if (!title) {
+          title = (threadRec.thread_title || '').trim();
+          if (!title && others.length === 1) {
+            title = others[0].name || others[0].username || '';
+          } else if (!title && others.length > 1) {
+            title = others.slice(0, 3).map((u) => u.name || u.username).filter(Boolean).join(', ');
+          }
+        }
+        if (!subtitle) {
+          if (!isGroup && others.length >= 1) {
+            const uname = others[0].username;
+            if (uname && uname.toLowerCase() !== title.toLowerCase()) {
+              subtitle = uname;
+            }
+          } else if (isGroup && others.length > 1) {
+            subtitle = `${others.length + 1} members`;
+          }
+        }
+        if (avatars.length === 0) {
+          for (let i = 0; i < others.length && avatars.length < (isGroup ? 2 : 1); i++) {
+            if (others[i].pfp && !seenAvatars.has(others[i].pfp)) {
+              seenAvatars.add(others[i].pfp);
+              avatars.push(others[i].pfp);
+            }
+          }
+        }
+        if (!isVerified && !isGroup && others[0]?.isVerified) {
+          isVerified = true;
+        }
+      }
+    } catch {}
+
+    if (avatars.length > 1) isGroup = true;
+    return {
+      title: title || 'Chat',
+      subtitle,
+      avatars,
+      isVerified,
+      isActiveNow,
+      isGroup,
+    };
+  }
+
+  function findNativeModalCloseButton(dialog) {
+    if (dialog && dialog.isConnected) {
+      let anc = dialog.parentElement;
+      for (let i = 0; i < 8 && anc && anc !== document.body; i++, anc = anc.parentElement) {
+        const svgs = anc.querySelectorAll('svg[aria-label="Close"]');
+        for (let j = 0; j < svgs.length; j++) {
+          const svg = svgs[j];
+          if (svg.closest('[data-insta-qol]') || svg.closest('[data-insta-qol-live-chat="1"]')) continue;
+          const btn = svg.closest('button, [role="button"]');
+          if (btn) return btn;
+        }
+      }
+    }
+    const allSvgs = document.querySelectorAll('svg[aria-label="Close"]');
+    for (let i = 0; i < allSvgs.length; i++) {
+      const svg = allSvgs[i];
+      if (svg.closest('[data-insta-qol]') || svg.closest('[data-insta-qol-live-chat="1"]')) continue;
+      const btn = svg.closest('button, [role="button"]');
+      if (!btn) continue;
+      const r = btn.getBoundingClientRect();
+      if (r.top < 80 && r.right > window.innerWidth - 100) return btn;
+    }
+    return null;
+  }
+
   const patchedDropzoneFibers = new Set(); // { f, orig }
 
   // Instagram's IGDThreadDetailMainView passes `isDisabled: S || reply != null` to
@@ -2534,12 +3298,52 @@
     patchedDropzoneFibers.clear();
   }
 
+  function tagNativeHeaderActionButtons(headerEl) {
+    if (!headerEl || !headerEl.isConnected) return;
+    const svgs = headerEl.querySelectorAll('svg[aria-label]');
+    const hiddenBtns = new Set();
+    for (let i = 0; i < svgs.length; i++) {
+      const label = svgs[i].getAttribute('aria-label') || '';
+      if (!/^(Audio Call|Video Call|Conversation information|Go Back|Back|Expand|Close|Minimize|Close chat)/i.test(label)) {
+        continue;
+      }
+      const btn = svgs[i].closest('button, [role="button"]');
+      if (btn && headerEl.contains(btn)) {
+        btn.setAttribute('data-insta-qol-native-header-hide', '1');
+        hiddenBtns.add(btn);
+      }
+    }
+    // Also hide wrapper containers that ONLY hold action buttons (e.g. right-side Call/Video/Info group)
+    for (const btn of hiddenBtns) {
+      let p = btn.parentElement;
+      for (let d = 0; d < 2 && p && p !== headerEl; d++, p = p.parentElement) {
+        if (p.querySelector('a[href], img, canvas, h1, h2, h3, h4')) break;
+        const allKidsHidden = Array.from(p.children).every(
+          (c) => c.getAttribute('data-insta-qol-native-header-hide') === '1' || c.querySelector('[data-insta-qol-native-header-hide="1"]')
+        );
+        if (allKidsHidden) {
+          p.setAttribute('data-insta-qol-native-header-hide', '1');
+        } else {
+          break;
+        }
+      }
+    }
+  }
+
   function clearLiveChatTags() {
     document.documentElement.classList.remove('insta-qol-live-preview-open');
-    document.querySelectorAll('[data-insta-qol-live-chat="1"]').forEach((el) => el.removeAttribute('data-insta-qol-live-chat'));
+    document.querySelectorAll('[data-insta-qol-live-chat="1"]').forEach((el) => {
+      el.removeAttribute('data-insta-qol-live-chat');
+      el.style.removeProperty('--insta-qol-header-h');
+    });
     document.querySelectorAll('[data-insta-qol-live-scroller="1"]').forEach((el) => el.removeAttribute('data-insta-qol-live-scroller'));
+    document.querySelectorAll('[data-insta-qol-live-header="1"]').forEach((el) => el.removeAttribute('data-insta-qol-live-header'));
+    document.querySelectorAll('[data-insta-qol-live-body="1"]').forEach((el) => el.removeAttribute('data-insta-qol-live-body'));
+    document.querySelectorAll('[data-insta-qol-native-header="1"]').forEach((el) => el.removeAttribute('data-insta-qol-native-header'));
+    document.querySelectorAll('[data-insta-qol-native-header-hide="1"]').forEach((el) => el.removeAttribute('data-insta-qol-native-header-hide'));
     document.querySelectorAll('[data-insta-qol-live-ancestor="1"]').forEach((el) => el.removeAttribute('data-insta-qol-live-ancestor'));
-    document.querySelectorAll('[data-insta-qol-live-fixed-anc="1"]').forEach((el) => el.removeAttribute('data-insta-qol-live-fixed-anc'));
+    document.querySelectorAll('[data-insta-qol-live-fixed-anc]').forEach((el) => el.removeAttribute('data-insta-qol-live-fixed-anc'));
+    document.querySelectorAll('[data-insta-qol-behind-modal]').forEach((el) => el.removeAttribute('data-insta-qol-behind-modal'));
   }
 
   function cloneRowForMinimap(realRow) {
@@ -2575,6 +3379,8 @@
       chatMinimapShell.detachLiveChat?.();
       chatMinimapShell.io?.disconnect();
       chatMinimapShell.nav.remove();
+      chatMinimapShell.headerBar?.remove();
+      chatMinimapShell.bgSnapshot?.remove();
       chatMinimapShell.bridge.remove();
       chatMinimapShell.lens.remove();
       chatMinimapShell.connector.remove();
@@ -2650,10 +3456,59 @@
       nav.addEventListener(type, stopNativePropagation);
     }
     nav.append(upBtn, track, downBtn);
-    document.body.append(nav, bridge, lens, connector);
+
+    // Top-of-screen chat session header (avatar + name + usual subtitle, without call/video/info buttons)
+    const headerBar = document.createElement('div');
+    headerBar.className = 'insta-qol-chat-header';
+    headerBar.setAttribute('data-insta-qol', 'chat-header');
+
+    const headerId = document.createElement('div');
+    headerId.className = 'insta-qol-chat-header-id';
+
+    const headerAvatar = document.createElement('div');
+    headerAvatar.className = 'insta-qol-chat-header-avatar';
+
+    const headerMeta = document.createElement('div');
+    headerMeta.className = 'insta-qol-chat-header-meta';
+
+    const headerNameRow = document.createElement('div');
+    headerNameRow.className = 'insta-qol-chat-header-name-row';
+
+    const headerName = document.createElement('span');
+    headerName.className = 'insta-qol-chat-header-name';
+    headerNameRow.appendChild(headerName);
+
+    const headerSub = document.createElement('span');
+    headerSub.className = 'insta-qol-chat-header-sub';
+
+    headerMeta.append(headerNameRow, headerSub);
+    headerId.append(headerAvatar, headerMeta);
+
+    const headerCloseBtn = document.createElement('button');
+    headerCloseBtn.type = 'button';
+    headerCloseBtn.className = 'insta-qol-chat-header-close';
+    headerCloseBtn.title = 'Close (Esc)';
+    headerCloseBtn.setAttribute('aria-label', 'Close');
+    headerCloseBtn.innerHTML = SVG_CLOSE_MODAL;
+
+    headerBar.append(headerId, headerCloseBtn);
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) {
+      headerId.addEventListener(type, stopNativePropagation);
+    }
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick']) {
+      headerCloseBtn.addEventListener(type, stopNativePropagation);
+    }
+
+    document.body.append(headerBar, nav, bridge, lens, connector);
 
     const shell = {
       nav,
+      headerBar,
+      headerAvatar,
+      headerNameRow,
+      headerName,
+      headerSub,
+      lastHeaderKey: '',
       track,
       inner,
       bridge,
@@ -2663,6 +3518,11 @@
       scrollerRef: null,
       liveChatBox: null,
       liveScroller: null,
+      liveHeaderEl: null,
+      liveBodyEl: null,
+      bgSnapshot: null,
+      savedPreviewScrollTop: null,
+      savedPreviewAnchor: null,
       hasMoreAbove: false,
       isLoadingMore: false,
       popupOpen: false,
@@ -2680,7 +3540,73 @@
       attachLiveChat: null,
       closeLivePreview: null,
       updateConnector: null,
+      updateHeaderBar: null,
     };
+
+    headerCloseBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      shell.closeLivePreview?.();
+      const nativeClose = findNativeModalCloseButton(shell.lastDialog);
+      if (nativeClose) {
+        nativeClose.click();
+      } else {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+      }
+    });
+
+    const updateHeaderBar = (ctx) => {
+      if (shell.liveHeaderEl && shell.liveHeaderEl.isConnected) {
+        tagNativeHeaderActionButtons(shell.liveHeaderEl);
+        shell.headerBar.classList.add('has-native-header');
+        return;
+      }
+      shell.headerBar.classList.remove('has-native-header');
+      const info = extractChatHeaderInfo(shell.liveHeaderEl, ctx || shell.lastCtx);
+      const nextKey = `${info.title}|${info.subtitle}|${info.avatars.join(',')}|${info.isVerified ? 1 : 0}|${info.isActiveNow ? 1 : 0}|${info.isGroup ? 1 : 0}`;
+      if (nextKey === shell.lastHeaderKey) return;
+      shell.lastHeaderKey = nextKey;
+
+      shell.headerAvatar.classList.toggle('is-group', info.avatars.length > 1);
+      shell.headerAvatar.replaceChildren();
+      if (info.avatars.length > 0) {
+        for (let i = 0; i < info.avatars.length; i++) {
+          const img = document.createElement('img');
+          img.src = info.avatars[i];
+          img.alt = '';
+          img.referrerPolicy = 'origin-when-cross-origin';
+          shell.headerAvatar.appendChild(img);
+        }
+      } else {
+        const fb = document.createElement('div');
+        fb.className = 'insta-qol-chat-header-fallback';
+        fb.textContent = (info.title || 'C').charAt(0).toUpperCase();
+        shell.headerAvatar.appendChild(fb);
+      }
+      if (info.isActiveNow) {
+        const dot = document.createElement('span');
+        dot.className = 'insta-qol-chat-header-active-dot';
+        shell.headerAvatar.appendChild(dot);
+      }
+
+      shell.headerName.textContent = info.title;
+      shell.headerNameRow.querySelector('.insta-qol-chat-header-verified')?.remove();
+      if (info.isVerified) {
+        const v = document.createElement('span');
+        v.className = 'insta-qol-chat-header-verified';
+        v.innerHTML = SVG_VERIFIED_BADGE;
+        shell.headerNameRow.appendChild(v);
+      }
+
+      if (info.subtitle) {
+        shell.headerSub.textContent = info.subtitle;
+        shell.headerSub.style.display = '';
+      } else {
+        shell.headerSub.textContent = '';
+        shell.headerSub.style.display = 'none';
+      }
+    };
+    shell.updateHeaderBar = updateHeaderBar;
 
     const hideConnector = () => {
       lens.style.display = 'none';
@@ -2749,7 +3675,125 @@
       liveVisMo.observe(sc, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
     };
 
-    const closeLivePreview = () => {
+    const clearPreviewBgSnapshot = () => {
+      if (shell.bgSnapshot) {
+        try { shell.bgSnapshot.remove(); } catch {}
+        shell.bgSnapshot = null;
+      }
+    };
+
+    const mountPreviewBgSnapshot = () => {
+      clearPreviewBgSnapshot();
+      const box = shell.liveChatBox;
+      const sc = shell.liveScroller;
+      if (!box || !sc || !box.isConnected || !sc.isConnected) return;
+      const br = box.getBoundingClientRect();
+      const sr = sc.getBoundingClientRect();
+      if (br.width < 120 || br.height < 120 || sr.height < 40) return;
+
+      const snap = document.createElement('div');
+      snap.className = 'insta-qol-bg-chat-snapshot';
+      snap.setAttribute('data-insta-qol', 'bg-chat-snapshot');
+      snap.style.left = `${br.left}px`;
+      snap.style.top = `${br.top}px`;
+      snap.style.width = `${br.width}px`;
+      snap.style.height = `${br.height}px`;
+
+      const scClip = document.createElement('div');
+      scClip.style.cssText = `position:absolute;left:${sr.left - br.left}px;top:${sr.top - br.top}px;width:${sr.width}px;height:${sr.height}px;overflow:hidden;`;
+
+      const lp = findChatRowListContainer(sc, shell.lastCtx?.boundaryFiber);
+      if (lp) {
+        const rows = lp.children;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          const rr = row.getBoundingClientRect();
+          if (rr.height < 2 || rr.bottom < sr.top - 80 || rr.top > sr.bottom + 80) continue;
+          if (isRowDehydrated(row)) continue;
+          const clone = cloneRowForMinimap(row);
+          clone.style.position = 'absolute';
+          clone.style.left = `${rr.left - sr.left}px`;
+          clone.style.top = `${rr.top - sr.top}px`;
+          clone.style.width = `${rr.width}px`;
+          clone.style.margin = '0';
+          scClip.appendChild(clone);
+        }
+      }
+      snap.appendChild(scClip);
+
+      // Clone composer bar at exact relative bottom position so the input bar stays visible behind the overlay too
+      const tb = box.querySelector('[role="textbox"], [contenteditable="true"]');
+      if (tb) {
+        let comp = tb;
+        while (comp && comp.parentElement && comp.parentElement !== box) {
+          comp = comp.parentElement;
+        }
+        if (comp && comp !== sc && !comp.contains(sc)) {
+          const cr = comp.getBoundingClientRect();
+          if (cr.height > 10 && cr.width > 80) {
+            const cClone = comp.cloneNode(true);
+            cClone.removeAttribute('id');
+            cClone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+            cClone.querySelectorAll('[contenteditable]').forEach((el) => el.removeAttribute('contenteditable'));
+            cClone.style.position = 'absolute';
+            cClone.style.left = `${cr.left - br.left}px`;
+            cClone.style.top = `${cr.top - br.top}px`;
+            cClone.style.width = `${cr.width}px`;
+            cClone.style.height = `${cr.height}px`;
+            snap.appendChild(cClone);
+          }
+        }
+      }
+
+      document.body.appendChild(snap);
+      shell.bgSnapshot = snap;
+    };
+
+    const restoreScrollAfterPreview = () => {
+      const sc = shell.liveScroller;
+      if (!sc || !sc.isConnected || isNavigatingChatMedia) return;
+      const savedST = shell.savedPreviewScrollTop;
+      const savedAnchor = shell.savedPreviewAnchor;
+      shell.savedPreviewScrollTop = null;
+      shell.savedPreviewAnchor = null;
+
+      const applyRestore = () => {
+        if (!sc.isConnected || shell.popupOpen || isNavigatingChatMedia) return;
+        const originEl = savedAnchor?.el?.isConnected && sc.contains(savedAnchor.el)
+          ? savedAnchor.el
+          : (shell.lastCtx?.originBtn?.isConnected && sc.contains(shell.lastCtx.originBtn) ? shell.lastCtx.originBtn : null);
+        if (originEl) {
+          const sr = sc.getBoundingClientRect();
+          const rr = originEl.getBoundingClientRect();
+          if (sr.height >= 40 && rr.height >= 16) {
+            const targetTop = savedAnchor?.el === originEl && Number.isFinite(savedAnchor.top)
+              ? savedAnchor.top
+              : (sr.top + sr.height * 0.5 - rr.height * 0.5);
+            const deltaY = rr.top - targetTop;
+            if (Math.abs(deltaY) > 2) {
+              dmWheelStates.get(sc)?.cancel();
+              const minST = -(sc.scrollHeight - sc.clientHeight);
+              sc.scrollTop = Math.max(minST, Math.min(0, sc.scrollTop + deltaY));
+            }
+            syncVisibleChatRows(sc);
+            return;
+          }
+        }
+        if (Number.isFinite(savedST)) {
+          dmWheelStates.get(sc)?.cancel();
+          const minST = -(sc.scrollHeight - sc.clientHeight);
+          sc.scrollTop = Math.max(minST, Math.min(0, savedST));
+          syncVisibleChatRows(sc);
+        }
+      };
+
+      applyRestore();
+      requestAnimationFrame(applyRestore);
+      setTimeout(applyRestore, 75);
+    };
+
+    const closeLivePreview = (skipScrollRestore = false) => {
+      const wasOpen = shell.popupOpen;
       clearTimeout(shell.popupHideTimer);
       stopLiveVisObserver();
       shell.popupOpen = false;
@@ -2760,6 +3804,13 @@
       }
       document.documentElement.classList.remove('insta-qol-live-preview-open');
       hideConnector();
+      if (wasOpen && !skipScrollRestore) {
+        restoreScrollAfterPreview();
+      } else {
+        shell.savedPreviewScrollTop = null;
+        shell.savedPreviewAnchor = null;
+      }
+      clearPreviewBgSnapshot();
     };
     shell.closeLivePreview = closeLivePreview;
 
@@ -2940,7 +3991,7 @@
             ev.stopImmediatePropagation();
             if (shell.activeMediaIdx !== info.mediaIdx) {
               const jumpDir = shell.activeMediaIdx !== -1 && info.mediaIdx < shell.activeMediaIdx ? 'older' : 'newer';
-              closeLivePreview();
+              closeLivePreview(true);
               navigateChatMedia(jumpDir, info.relayItem);
             }
           }
@@ -2963,36 +4014,89 @@
       }
       shell.liveChatBox = null;
       shell.liveScroller = null;
+      shell.liveHeaderEl = null;
+      shell.liveBodyEl = null;
       clearLiveChatTags();
     };
     shell.detachLiveChat = detachLiveChat;
 
     const attachLiveChat = (scroller) => {
       if (!scroller || !scroller.isConnected) return;
-      const box = findLiveChatContainer(scroller);
-      if (!box) return;
-      if (shell.liveChatBox === box && shell.liveScroller === scroller) return;
+      const fullBox = findLiveChatContainer(scroller);
+      if (!fullBox) return;
+      const { header, body } = findLiveChatHeaderAndBody(fullBox, scroller);
+      // Elevate ONLY the messages+composer body as the zoomed live chat preview so the native chat header
+      // is completely excluded from the preview zoom and stays free to float natively at the top-left!
+      const box = body || fullBox;
+      if (shell.liveChatBox === box && shell.liveScroller === scroller) {
+        if (header && header.isConnected) {
+          shell.liveHeaderEl = header;
+          header.setAttribute('data-insta-qol-native-header', '1');
+          tagNativeHeaderActionButtons(header);
+        }
+        return;
+      }
 
       detachLiveChat();
       shell.liveChatBox = box;
       shell.liveScroller = scroller;
+      shell.liveHeaderEl = header || null;
+      shell.liveBodyEl = body || null;
+
+      // Measure header height BEFORE elevating header to position:fixed so body keeps its exact top & height
+      // (preventing the background chat scroller from resizing or shifting when a chat reel opens/closes!)
+      if (header && body && box === body) {
+        const hh = Math.round(header.getBoundingClientRect().height);
+        if (hh >= 28 && hh <= 160) {
+          box.style.setProperty('--insta-qol-header-h', `${hh}px`);
+        }
+      }
 
       box.setAttribute('data-insta-qol-live-chat', '1');
       scroller.setAttribute('data-insta-qol-live-scroller', '1');
+      if (header) {
+        header.setAttribute('data-insta-qol-native-header', '1');
+        tagNativeHeaderActionButtons(header);
+      }
       patchDropzoneForLiveReply(scroller);
 
-      // Tag stacking-context ancestors (z-index !== auto or position: fixed like #scrollview) along
-      // box -> body so ONLY liveChatBox rises cleanly above the modal (z-index: 3) on both /direct/ and mini-chat!
+      // Tag stacking-context ancestors (z-index !== auto or position: fixed like #scrollview / floating mini-chat)
+      // from the shared parent of header & body up to the modal's common ancestor so BOTH the native header (z: 14)
+      // and liveChatBox preview (z: 16) rise cleanly above the modal (z: 3) on both /direct/ and mini-chat,
+      // while re-isolating sibling branches (e.g. left navigation sidebar z: 10) cleanly BEHIND the z: 3 backdrop!
       const dlg = findChatMediaDialog() || document.querySelector('[role="dialog"] article')?.closest?.('[role="dialog"]') || null;
-      let anc = box.parentElement;
+      let prevChild = header ? header.parentElement : box;
+      let anc = prevChild;
       while (anc && anc !== document.body && anc !== document.documentElement) {
         if (dlg && anc.contains(dlg)) break;
         const cs = getComputedStyle(anc);
         if (cs.position === 'fixed') {
-          anc.setAttribute('data-insta-qol-live-fixed-anc', '1');
+          const ar = anc.getBoundingClientRect();
+          const isFullVp = ar.width >= window.innerWidth - 40;
+          anc.setAttribute('data-insta-qol-live-fixed-anc', isFullVp ? 'full' : 'card');
         } else if (cs.zIndex !== 'auto') {
           anc.setAttribute('data-insta-qol-live-ancestor', '1');
         }
+        // Clamp high-z / fixed sibling branches (e.g. left nav sidebar z:10) to z-index: 1 so they stay
+        // visible above <main> (z:0) yet cleanly dimmed BEHIND the modal overlay backdrop (z:3)!
+        if (prevChild && prevChild !== anc) {
+          for (let sib = anc.firstElementChild; sib; sib = sib.nextElementSibling) {
+            if (sib === prevChild || sib === box || sib === header) continue;
+            if (dlg && sib.contains(dlg)) continue;
+            if (sib.contains(box) || (header && sib.contains(header))) continue;
+            const scs = getComputedStyle(sib);
+            const sz = Number(scs.zIndex);
+            const isHighOrFixed = scs.position === 'fixed' || (Number.isFinite(sz) && sz >= 2);
+            const hasFixedChild = !isHighOrFixed && (
+              !!sib.querySelector('svg[aria-label="Home"], svg[aria-label="Reels"]') ||
+              (sib.firstElementChild && getComputedStyle(sib.firstElementChild).position === 'fixed')
+            );
+            if (isHighOrFixed || hasFixedChild) {
+              sib.setAttribute('data-insta-qol-behind-modal', scs.position === 'static' ? 'static' : '1');
+            }
+          }
+        }
+        prevChild = anc;
         anc = anc.parentElement;
       }
 
@@ -3013,7 +4117,23 @@
         shell.io.unobserve(slotEl);
         if (!info || info.hydrated || !info.realRow?.isConnected) continue;
         if (isRowDehydrated(info.realRow)) {
+          const anchor = !shell.popupOpen && !isNavigatingChatMedia && lastClickedXmaAnchor?.el?.isConnected
+            ? lastClickedXmaAnchor
+            : null;
           hydrateVisibilityAwareRow(info.realRow);
+          if (anchor && shell.liveScroller?.isConnected) {
+            const sc = shell.liveScroller;
+            const restoreAnchor = () => {
+              if (!anchor.el.isConnected || !sc.isConnected || shell.popupOpen || isNavigatingChatMedia) return;
+              const delta = anchor.el.getBoundingClientRect().top - anchor.top;
+              if (Math.abs(delta) > 2) {
+                dmWheelStates.get(sc)?.cancel();
+                sc.scrollTop += delta;
+              }
+            };
+            requestAnimationFrame(restoreAnchor);
+            setTimeout(restoreAnchor, 60);
+          }
         }
         const pollClone = (triesLeft) => {
           if (!shell.nav.isConnected || !slotEl.isConnected || !info.realRow?.isConnected) return;
@@ -3109,11 +4229,22 @@
 
     const openLivePreviewAt = (mid, clientY = null) => {
       if (isNavigatingChatMedia) return;
+      lastClickedXmaAnchor = null;
       clearTimeout(shell.popupHideTimer);
       if (shell.lastCtx?.scroller) attachLiveChat(shell.lastCtx.scroller);
       if (!shell.liveChatBox || !shell.liveScroller) return;
 
       const wasOpen = shell.popupOpen;
+      if (!wasOpen) {
+        // Save the background chat scroll position (and currently open reel's screen Y) AND
+        // drop a lightweight static snapshot behind the modal overlay BEFORE elevating the live chat!
+        shell.savedPreviewScrollTop = shell.liveScroller.scrollTop;
+        const activeEl = shell.lastCtx?.originBtn;
+        shell.savedPreviewAnchor = (activeEl && activeEl.isConnected && shell.liveScroller.contains(activeEl))
+          ? { el: activeEl, top: activeEl.getBoundingClientRect().top }
+          : null;
+        mountPreviewBgSnapshot();
+      }
       shell.popupOpen = true;
       document.documentElement.classList.add('insta-qol-live-preview-open');
       if (!wasOpen) {
@@ -3268,6 +4399,7 @@
     shell.lastDialog = dialog;
     shell.lastCtx = freshCtx;
     if (freshCtx.scroller) shell.attachLiveChat(freshCtx.scroller);
+    shell.updateHeaderBar?.(freshCtx);
 
     const listParent = findChatRowListContainer(freshCtx.scroller, freshCtx.boundaryFiber);
     if (!listParent) return;
@@ -3370,7 +4502,7 @@
           ev.stopPropagation();
           if (shell.activeMediaIdx === info.mediaIdx) return;
           const jumpDir = shell.activeMediaIdx !== -1 && info.mediaIdx < shell.activeMediaIdx ? 'older' : 'newer';
-          shell.closeLivePreview();
+          shell.closeLivePreview(true);
           navigateChatMedia(jumpDir, info.relayItem);
         });
       }
@@ -3874,6 +5006,14 @@
     };
     if (ctx.scroller) {
       lastChatModalScroller = ctx.scroller;
+      lastChatModalTarget = {
+        scroller: ctx.scroller,
+        originBtn: ctx.originBtn || null,
+        msgId: ctx.msgId || null,
+        shortCode: ctx.shortCode || null,
+        boundaryFiber: ctx.boundaryFiber || null,
+        forceCenter: modalSessionNavigated,
+      };
       // Pin the open modal's own row via IGDVisibilityAware.setIsPinned(true) so scrolling the
       // live chat preview far away from the active reel can NEVER unmount the open modal!
       if (!activePinnedUnpin && ctx.originBtn) {
@@ -3887,8 +5027,93 @@
         }
       }
       syncVisibleChatRows(ctx.scroller);
+      if (lastClickedXmaAnchor?.el?.isConnected && performance.now() - lastClickedXmaAnchor.ts < 2500 && !isNavigatingChatMedia) {
+        const anchor = lastClickedXmaAnchor;
+        const sc = ctx.scroller;
+        const restoreOpenScroll = () => {
+          if (!anchor.el.isConnected || !sc.isConnected || chatMinimapShell?.popupOpen || isNavigatingChatMedia) return;
+          const delta = anchor.el.getBoundingClientRect().top - anchor.top;
+          if (Math.abs(delta) > 2) {
+            dmWheelStates.get(sc)?.cancel();
+            sc.scrollTop += delta;
+          }
+        };
+        requestAnimationFrame(restoreOpenScroll);
+        setTimeout(restoreOpenScroll, 80);
+        setTimeout(restoreOpenScroll, 220);
+      }
     }
     pauseBackgroundFeedVideos();
+  }
+
+  function centerClosedReelInChat(target, fallbackScroller) {
+    const sc = target?.scroller || fallbackScroller;
+    if (!sc || !sc.isConnected) return;
+
+    const resolveEl = () => {
+      if (target?.originBtn?.isConnected && sc.contains(target.originBtn)) {
+        const r = target.originBtn.getBoundingClientRect();
+        if (r.height >= 20) return target.originBtn;
+      }
+      if (target?.msgId) {
+        const row = findMessageRowElement(sc, null, target.msgId, target.boundaryFiber);
+        if (row && row.isConnected) {
+          if (isRowDehydrated(row)) hydrateVisibilityAwareRow(row);
+          const card = findXmaCardInsideRow(row, sc);
+          if (card && card.getBoundingClientRect().height >= 20) return card;
+          if (row.getBoundingClientRect().height >= 20) return row;
+        }
+      }
+      if (target?.shortCode) {
+        const card = collectMountedXmaCards(sc).find((c) => c.shortCode === target.shortCode);
+        if (card?.el?.isConnected && card.el.getBoundingClientRect().height >= 20) return card.el;
+      }
+      return null;
+    };
+
+    const forceCenter = !!(target?.forceCenter || modalSessionNavigated);
+    const align = () => {
+      if (!sc.isConnected || activeChatModalUi || isNavigatingChatMedia) return;
+      const el = resolveEl();
+      if (!el) return;
+      const sr = sc.getBoundingClientRect();
+      const rr = el.getBoundingClientRect();
+      if (sr.height < 40 || rr.height < 16) return;
+      // If user didn't navigate/scroll preview and the reel is already fully visible with comfortable margin, leave scroll untouched
+      if (!forceCenter && rr.top >= sr.top + 24 && rr.bottom <= sr.bottom - 24) return;
+      const deltaY = (rr.top + rr.height * 0.5) - (sr.top + sr.height * 0.5);
+      if (Math.abs(deltaY) > 4) {
+        dmWheelStates.get(sc)?.cancel();
+        const minST = -(sc.scrollHeight - sc.clientHeight);
+        sc.scrollTop = Math.max(minST, Math.min(0, sc.scrollTop + deltaY));
+      }
+    };
+
+    align();
+    syncVisibleChatRows(sc);
+    requestAnimationFrame(() => {
+      align();
+      syncVisibleChatRows(sc);
+    });
+    setTimeout(() => {
+      align();
+      syncVisibleChatRows(sc);
+    }, 90);
+  }
+
+  function finalizeChatModalClose() {
+    lastClickedXmaAnchor = null;
+    destroyChatMinimap();
+    releasePinnedRow();
+    syncCommentsCollapseClass(false);
+    const target = lastChatModalTarget;
+    const sc = lastChatModalScroller;
+    lastChatModalTarget = null;
+    lastChatModalScroller = null;
+    if (target || sc) {
+      centerClosedReelInChat(target, sc);
+    }
+    modalSessionNavigated = false;
   }
 
   function scanChatModalUi() {
@@ -3896,15 +5121,7 @@
     if (!dialog || !dialog.isConnected) {
       destroyChatModalUi();
       if (!isNavigatingChatMedia) {
-        destroyChatMinimap();
-        releasePinnedRow();
-        syncCommentsCollapseClass(false);
-        if (lastChatModalScroller) {
-          const sc = lastChatModalScroller;
-          syncVisibleChatRows(sc);
-          setTimeout(() => syncVisibleChatRows(sc), 80);
-          lastChatModalScroller = null;
-        }
+        finalizeChatModalClose();
       }
       return;
     }
@@ -3915,15 +5132,7 @@
         destroyChatModalUi();
       }
       if (!isNavigatingChatMedia) {
-        destroyChatMinimap();
-        releasePinnedRow();
-        syncCommentsCollapseClass(false);
-        if (lastChatModalScroller) {
-          const sc = lastChatModalScroller;
-          syncVisibleChatRows(sc);
-          setTimeout(() => syncVisibleChatRows(sc), 80);
-          lastChatModalScroller = null;
-        }
+        finalizeChatModalClose();
       }
       return;
     }
@@ -5176,6 +6385,8 @@
     }
 
     isNavigatingChatMedia = true;
+    lastClickedXmaAnchor = null;
+    modalSessionNavigated = true;
     lastChatNavTime = now;
     pauseBackgroundFeedVideos();
 
@@ -5731,9 +6942,10 @@
     addCleanup(() => {
       clearPrefetchTimers();
       clearTimeout(commentsAnimTimer);
+      clearChatModalOpening();
       releasePinnedRow();
       restorePatchedDropzones();
-      document.documentElement.classList.remove('insta-qol-in-chat-modal', 'insta-qol-comments-collapsed', 'insta-qol-comments-animating');
+      document.documentElement.classList.remove('insta-qol-in-chat-modal', 'insta-qol-chat-opening', 'insta-qol-comments-collapsed', 'insta-qol-comments-animating');
       prefetchGeneration++;
       preloadedImages.clear();
       for (const a of preloadedAudios.values()) {
@@ -5745,7 +6957,8 @@
       document.removeEventListener('play', onBackgroundVideoPlay, true);
       document.removeEventListener('playing', onBackgroundVideoPlay, true);
       destroyChatModalUi();
-      document.querySelectorAll('.insta-qol-ghost-stage, .insta-qol-ghost-card, .insta-qol-steady-backdrop').forEach((el) => el.remove());
+      destroyChatMinimap();
+      document.querySelectorAll('.insta-qol-ghost-stage, .insta-qol-ghost-card, .insta-qol-steady-backdrop, .insta-qol-bg-chat-snapshot').forEach((el) => el.remove());
       const toast = document.querySelector('.insta-qol-nav-toast');
       if (toast) toast.remove();
     });
@@ -6266,7 +7479,524 @@
   }
 
   // ============================================================================
-  // 8. Unified DOM & Navigation Observer
+  // 8. Share Menus: Pin / Favorite People & Groups to Top (All Share Sheets)
+  // ============================================================================
+  const PINNED_SHARE_STORAGE_KEY = 'insta_qol_pinned_share_targets_v1';
+  const SVG_STAR_OUTLINE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+  const SVG_STAR_FILLED = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+  const SVG_CHECK_TINY = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
+  let pinnedShareCache = null;
+
+  function loadPinnedShareTargets() {
+    if (Array.isArray(pinnedShareCache)) return pinnedShareCache;
+    try {
+      const raw = localStorage.getItem(PINNED_SHARE_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        pinnedShareCache = parsed.filter((x) => x && typeof x.id === 'string' && x.id.length > 0);
+        return pinnedShareCache;
+      }
+    } catch {}
+    pinnedShareCache = [];
+    return pinnedShareCache;
+  }
+
+  function savePinnedShareTargets(list) {
+    pinnedShareCache = list;
+    try {
+      localStorage.setItem(PINNED_SHARE_STORAGE_KEY, JSON.stringify(list));
+    } catch {}
+  }
+
+  function togglePinnedShareTarget(candidate) {
+    if (!candidate || !candidate.id) return false;
+    const list = loadPinnedShareTargets().slice();
+    const idx = list.findIndex((x) => x.id === candidate.id);
+    let nowPinned = false;
+    if (idx !== -1) {
+      list.splice(idx, 1);
+      nowPinned = false;
+    } else {
+      list.push({
+        id: String(candidate.id),
+        type: candidate.type === 'thread' ? 'thread' : 'user',
+        name: candidate.name || candidate.username || 'Chat',
+        username: candidate.username || '',
+        eimuFbid: candidate.eimuFbid || '',
+        isVerified: !!candidate.isVerified,
+        imageUrlList: Array.isArray(candidate.imageUrlList) ? candidate.imageUrlList.filter(Boolean).slice(0, 2) : [],
+      });
+      nowPinned = true;
+    }
+    savePinnedShareTargets(list);
+    scanShareSheets();
+    return nowPinned;
+  }
+
+  function refreshPinnedShareMetadata(candidate) {
+    if (!candidate || !candidate.id) return;
+    const list = loadPinnedShareTargets();
+    const entry = list.find((x) => x.id === candidate.id);
+    if (!entry) return;
+    const nextImgs = Array.isArray(candidate.imageUrlList) ? candidate.imageUrlList.filter(Boolean).slice(0, 2) : [];
+    const nextName = candidate.name || entry.name;
+    const nextUser = candidate.username || entry.username || '';
+    const nextFbid = candidate.eimuFbid || entry.eimuFbid || '';
+    const nextVer = candidate.isVerified != null ? !!candidate.isVerified : !!entry.isVerified;
+    const changed =
+      entry.name !== nextName ||
+      entry.username !== nextUser ||
+      entry.eimuFbid !== nextFbid ||
+      entry.isVerified !== nextVer ||
+      (nextImgs.length > 0 && nextImgs.join('|') !== (entry.imageUrlList || []).join('|'));
+    if (changed) {
+      entry.name = nextName;
+      entry.username = nextUser;
+      entry.eimuFbid = nextFbid;
+      entry.isVerified = nextVer;
+      if (nextImgs.length > 0) entry.imageUrlList = nextImgs;
+      savePinnedShareTargets(list);
+    }
+  }
+
+  function extractShareRecipientFromItem(el) {
+    const fk = getReactPropKey(el, '__reactFiber$');
+    if (!fk) return null;
+    let type = null;
+    let id = null;
+    let name = '';
+    let username = '';
+    let eimuFbid = '';
+    let isVerified = false;
+    let imageUrlList = [];
+
+    for (let f = el[fk], d = 0; f && d < 14; f = f.return, d++) {
+      const nm = getFiberName(f);
+      if (nm.includes('IGDRecipientBaseListItem') || nm.includes('IGDRecipientGridItem')) {
+        const p = f.memoizedProps || {};
+        if (!name && typeof p.title === 'string') name = p.title;
+        if (!username && typeof p.subtitle === 'string') username = p.subtitle;
+        if (typeof p.isVerified === 'boolean') isVerified = p.isVerified;
+        if (!imageUrlList.length && Array.isArray(p.imageUrlList)) {
+          imageUrlList = p.imageUrlList.filter(Boolean).slice(0, 2);
+        }
+      }
+      if (nm.includes('IGDRecipientThreadListItem') || nm.includes('IGDRecipientThreadGridItem')) {
+        type = 'thread';
+        let h = f.memoizedState;
+        for (let k = 0; h && k < 20; k++, h = h.next) {
+          const sd = h.memoizedState?.snapshot?.data;
+          if (sd && typeof sd === 'object' && sd.thread_id) {
+            id = String(sd.thread_id);
+            if (sd.thread_title) name = String(sd.thread_title);
+            if (!imageUrlList.length) {
+              if (sd.thread_image_url) {
+                imageUrlList = [sd.thread_image_url];
+              } else if (Array.isArray(sd.users)) {
+                imageUrlList = sd.users.map((u) => u?.profile_pic_url).filter(Boolean).slice(0, 2);
+              }
+            }
+            break;
+          }
+        }
+      }
+      if (nm.includes('IGDRecipientUserListItem') || nm.includes('IGDRecipientUserGridItem')) {
+        type = 'user';
+        let h = f.memoizedState;
+        for (let k = 0; h && k < 20; k++, h = h.next) {
+          const sd = h.memoizedState?.snapshot?.data;
+          if (sd && typeof sd === 'object' && (sd.pk || sd.username)) {
+            if (sd.pk) id = String(sd.pk);
+            if (sd.full_name) name = String(sd.full_name);
+            if (sd.username) username = String(sd.username);
+            if (sd.interop_messaging_user_fbid) eimuFbid = String(sd.interop_messaging_user_fbid);
+            if (typeof sd.is_verified === 'boolean') isVerified = sd.is_verified;
+            if (!imageUrlList.length && sd.profile_pic_url) imageUrlList = [sd.profile_pic_url];
+            break;
+          }
+        }
+      }
+      if (!id && f.key && (nm.includes('PolarisShareSheetV3GridItem') || nm.includes('CometErrorBoundary'))) {
+        if (/^\d{4,}$/.test(String(f.key))) id = String(f.key);
+      }
+    }
+
+    if (!id || !type) return null;
+    if (!imageUrlList.length) {
+      imageUrlList = Array.from(el.querySelectorAll('img'))
+        .map((im) => im.currentSrc || im.getAttribute('src') || '')
+        .filter((s) => s && !s.startsWith('data:'))
+        .slice(0, 2);
+    }
+    if (!name) name = username || (el.textContent || '').trim().split('\n')[0] || 'Chat';
+    return { id, type, name, username, eimuFbid, isVerified, imageUrlList };
+  }
+
+  function getCommittedFiber(fib) {
+    if (!fib || !fib.alternate) return fib;
+    let cur = fib;
+    let guard = 0;
+    while (cur.return && guard < 2000) {
+      cur = cur.return;
+      guard++;
+    }
+    const rootCurrent = cur.stateNode?.current;
+    if (rootCurrent && cur !== rootCurrent) {
+      return fib.alternate || fib;
+    }
+    return fib;
+  }
+
+  function extractShareContainerRuntime(container) {
+    const fk = getReactPropKey(container, '__reactFiber$');
+    if (!fk) return { onSearchResultPress: null, selectedCandidates: null, isSearching: false };
+    let onSearchResultPress = null;
+    let selectedCandidates = null;
+    let isSearching = false;
+    for (let f = getCommittedFiber(container[fk]), d = 0; f && d < 24; f = f.return, d++) {
+      const liveF = getCommittedFiber(f);
+      const p = liveF?.memoizedProps;
+      if (!p || typeof p !== 'object') continue;
+      if (!onSearchResultPress && typeof p.onSearchResultPress === 'function') {
+        onSearchResultPress = p.onSearchResultPress;
+      }
+      if (!selectedCandidates && p.selectedCandidates && typeof p.selectedCandidates.has === 'function') {
+        selectedCandidates = p.selectedCandidates;
+      }
+      if (typeof p.isSearching === 'boolean' && p.isSearching) {
+        isSearching = true;
+      }
+      if (onSearchResultPress && selectedCandidates) break;
+    }
+    return { onSearchResultPress, selectedCandidates, isSearching };
+  }
+
+  function isShareDialogSearching(dialog, runtimeIsSearching) {
+    if (runtimeIsSearching) return true;
+    const input = dialog?.querySelector('input[type="text"], input[type="search"], input[placeholder*="Search" i], input[name*="query" i]');
+    if (input && typeof input.value === 'string' && input.value.trim().length > 0) return true;
+    return false;
+  }
+
+  function createSharePinButton(mode, candidate, isPinned) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `insta-qol-share-pin-btn ${mode === 'grid' ? 'is-grid' : 'is-list'}${isPinned ? ' is-pinned' : ''}`;
+    btn.setAttribute('data-insta-qol', 'share-pin-btn');
+    btn.setAttribute('aria-pressed', isPinned ? 'true' : 'false');
+    btn.title = isPinned ? 'Unpin from top of Share list' : 'Pin to top of Share list';
+    btn.setAttribute('aria-label', btn.title);
+    btn.innerHTML = isPinned ? SVG_STAR_FILLED : SVG_STAR_OUTLINE;
+
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick']) {
+      btn.addEventListener(type, stopNativePropagation);
+    }
+    btn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      const latest = btn.__instaQolCandidate || candidate;
+      togglePinnedShareTarget(latest);
+    });
+    btn.__instaQolCandidate = candidate;
+    return btn;
+  }
+
+  function syncSharePinButton(btn, candidate, isPinned) {
+    btn.__instaQolCandidate = candidate;
+    const wasPinned = btn.classList.contains('is-pinned');
+    if (wasPinned !== isPinned) {
+      btn.classList.toggle('is-pinned', isPinned);
+      btn.setAttribute('aria-pressed', isPinned ? 'true' : 'false');
+      btn.title = isPinned ? 'Unpin from top of Share list' : 'Pin to top of Share list';
+      btn.setAttribute('aria-label', btn.title);
+      btn.innerHTML = isPinned ? SVG_STAR_FILLED : SVG_STAR_OUTLINE;
+    }
+  }
+
+  function buildShareAvatarEl(entry) {
+    const imgs = Array.isArray(entry.imageUrlList) ? entry.imageUrlList.filter(Boolean).slice(0, 2) : [];
+    const wrap = document.createElement('div');
+    wrap.className = `insta-qol-share-synth-av${imgs.length > 1 ? ' is-group' : ''}`;
+    const renderFallback = () => {
+      wrap.classList.remove('is-group');
+      wrap.replaceChildren();
+      const fb = document.createElement('div');
+      fb.className = 'insta-qol-share-synth-fb';
+      fb.textContent = (entry.name || entry.username || 'C').charAt(0).toUpperCase();
+      wrap.appendChild(fb);
+    };
+    if (imgs.length === 0) {
+      renderFallback();
+      return wrap;
+    }
+    let failedCount = 0;
+    for (let i = 0; i < imgs.length; i++) {
+      const im = document.createElement('img');
+      im.src = imgs[i];
+      im.alt = '';
+      im.referrerPolicy = 'origin-when-cross-origin';
+      im.addEventListener('error', () => {
+        failedCount++;
+        if (failedCount >= imgs.length) renderFallback();
+      }, { once: true });
+      wrap.appendChild(im);
+    }
+    return wrap;
+  }
+
+  function buildCandidatePayloadForIg(entry) {
+    if (entry.type === 'thread') {
+      return {
+        id: entry.id,
+        imageUrlList: entry.imageUrlList || [],
+        isVerified: false,
+        name: entry.name || 'Group',
+        type: 'thread',
+      };
+    }
+    return {
+      eimuFbid: entry.eimuFbid || '',
+      id: entry.id,
+      imageUrlList: entry.imageUrlList?.length ? [entry.imageUrlList[0]] : [''],
+      isVerified: !!entry.isVerified,
+      name: entry.name || entry.username || '',
+      type: 'user',
+      username: entry.username || '',
+    };
+  }
+
+  function createSyntheticShareItem(mode, entry, pinIdx, isSelected, onPress) {
+    const isList = mode === 'list';
+    const el = document.createElement('div');
+    el.setAttribute('data-insta-qol', 'share-synth');
+    el.setAttribute('data-insta-qol-share-synth', '1');
+    el.setAttribute('data-insta-qol-share-id', entry.id);
+    el.setAttribute('data-insta-qol-share-item', mode);
+    el.className = `${isList ? 'insta-qol-share-synth-list' : 'insta-qol-share-synth-grid'} insta-qol-share-pinned${isSelected ? ' is-selected' : ''}`;
+    el.style.order = String(-1000 + pinIdx);
+    el.tabIndex = 0;
+
+    if (isList) {
+      const left = document.createElement('div');
+      left.className = 'insta-qol-share-synth-list-left';
+      const av = buildShareAvatarEl(entry);
+      const meta = document.createElement('div');
+      meta.className = 'insta-qol-share-synth-meta';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'insta-qol-share-synth-title';
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = entry.name || entry.username || 'Chat';
+      titleEl.appendChild(nameSpan);
+      if (entry.isVerified) {
+        const v = document.createElement('span');
+        v.className = 'insta-qol-chat-header-verified';
+        v.innerHTML = SVG_VERIFIED_BADGE;
+        titleEl.appendChild(v);
+      }
+      meta.appendChild(titleEl);
+      if (entry.type === 'user' && entry.username && entry.username !== entry.name) {
+        const sub = document.createElement('div');
+        sub.className = 'insta-qol-share-synth-sub';
+        sub.textContent = entry.username;
+        meta.appendChild(sub);
+      }
+      left.append(av, meta);
+
+      const radio = document.createElement('div');
+      radio.className = `insta-qol-share-synth-radio${isSelected ? ' is-selected' : ''}`;
+      if (isSelected) radio.innerHTML = SVG_CHECK_TINY;
+      el.append(left, radio);
+    } else {
+      const av = buildShareAvatarEl(entry);
+      const check = document.createElement('div');
+      check.className = 'insta-qol-share-synth-grid-check';
+      check.innerHTML = SVG_CHECK_TINY;
+      av.appendChild(check);
+      const nameEl = document.createElement('div');
+      nameEl.className = 'insta-qol-share-synth-grid-name';
+      nameEl.textContent = entry.name || entry.username || 'Chat';
+      el.append(av, nameEl);
+    }
+
+    const pinBtn = createSharePinButton(mode, entry, true);
+    el.appendChild(pinBtn);
+
+    el.addEventListener('click', (ev) => {
+      if (ev.target instanceof Element && ev.target.closest('.insta-qol-share-pin-btn')) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const fn = el.__instaQolOnPress || onPress;
+      if (typeof fn === 'function') {
+        try {
+          fn(buildCandidatePayloadForIg(entry));
+        } catch {}
+        setTimeout(() => scanShareSheets(), 40);
+      }
+    });
+    el.__instaQolOnPress = onPress;
+    return el;
+  }
+
+  function enhanceShareContainer(dialog, container, mode, nativeItems) {
+    const pinnedList = loadPinnedShareTargets();
+    const pinnedIndexById = new Map();
+    for (let i = 0; i < pinnedList.length; i++) {
+      pinnedIndexById.set(pinnedList[i].id, i);
+    }
+
+    container.setAttribute('data-insta-qol-share-container', mode);
+    const runtime = extractShareContainerRuntime(container);
+    const searching = isShareDialogSearching(dialog, runtime.isSearching);
+    const presentIds = new Set();
+
+    for (let i = 0; i < nativeItems.length; i++) {
+      const itemEl = nativeItems[i];
+      const candidate = extractShareRecipientFromItem(itemEl);
+      if (!candidate) continue;
+      presentIds.add(candidate.id);
+      const pinIdx = pinnedIndexById.has(candidate.id) ? pinnedIndexById.get(candidate.id) : -1;
+      const isPinned = pinIdx !== -1;
+
+      if (isPinned) {
+        refreshPinnedShareMetadata(candidate);
+        itemEl.style.order = String(-1000 + pinIdx);
+        itemEl.classList.add('insta-qol-share-pinned');
+      } else {
+        if (itemEl.style.order) itemEl.style.order = '';
+        itemEl.classList.remove('insta-qol-share-pinned');
+      }
+
+      itemEl.setAttribute('data-insta-qol-share-item', mode);
+      let pinBtn = itemEl.querySelector(':scope > .insta-qol-share-pin-btn');
+      if (!pinBtn) {
+        pinBtn = createSharePinButton(mode, candidate, isPinned);
+        itemEl.appendChild(pinBtn);
+      } else {
+        syncSharePinButton(pinBtn, candidate, isPinned);
+      }
+    }
+
+    // Manage synthetic pinned items for pinned people/groups missing from the default top-20 list (when NOT searching)
+    const existingSynths = new Map();
+    container.querySelectorAll(':scope > [data-insta-qol-share-synth="1"]').forEach((el) => {
+      existingSynths.set(el.getAttribute('data-insta-qol-share-id'), el);
+    });
+
+    if (searching || !runtime.onSearchResultPress) {
+      existingSynths.forEach((el) => el.remove());
+      return;
+    }
+
+    const neededIds = new Set();
+    for (let i = 0; i < pinnedList.length; i++) {
+      const entry = pinnedList[i];
+      if (presentIds.has(entry.id)) continue;
+      neededIds.add(entry.id);
+      const isSelected = !!(runtime.selectedCandidates && runtime.selectedCandidates.has(entry.id));
+      let synthEl = existingSynths.get(entry.id);
+      if (!synthEl) {
+        synthEl = createSyntheticShareItem(mode, entry, i, isSelected, runtime.onSearchResultPress);
+        container.appendChild(synthEl);
+      } else {
+        synthEl.style.order = String(-1000 + i);
+        synthEl.__instaQolOnPress = runtime.onSearchResultPress;
+        synthEl.classList.toggle('is-selected', isSelected);
+        const radio = synthEl.querySelector('.insta-qol-share-synth-radio');
+        if (radio) {
+          const wasSel = radio.classList.contains('is-selected');
+          if (wasSel !== isSelected) {
+            radio.classList.toggle('is-selected', isSelected);
+            radio.innerHTML = isSelected ? SVG_CHECK_TINY : '';
+          }
+        }
+      }
+    }
+
+    existingSynths.forEach((el, id) => {
+      if (!neededIds.has(id)) el.remove();
+    });
+  }
+
+  function scanShareSheets() {
+    const dialogs = document.querySelectorAll('[role="dialog"]');
+    for (let d = 0; d < dialogs.length; d++) {
+      const dialog = dialogs[d];
+      if (dialog.hasAttribute('data-insta-qol-chat-modal')) continue;
+
+      // 1. List-style Share menus (Chat modal Share, Post modal Share, Search results inside ANY Share menu)
+      const listboxes = dialog.querySelectorAll('[role="listbox"]');
+      let handledList = false;
+      for (let l = 0; l < listboxes.length; l++) {
+        const lb = listboxes[l];
+        const opts = Array.from(lb.children).filter(
+          (c) => c.getAttribute('role') === 'option' && !c.hasAttribute('data-insta-qol-share-synth')
+        );
+        if (opts.length > 0 && extractShareRecipientFromItem(opts[0])) {
+          enhanceShareContainer(dialog, lb, 'list', opts);
+          handledList = true;
+        }
+      }
+      if (handledList) continue;
+
+      // 2. Grid-style Share menus (Main Reels feed Share, Home feed Share, Post page Share)
+      const gridItems = [];
+      let gridParent = null;
+      const btns = dialog.querySelectorAll('div[role="button"]');
+      for (let b = 0; b < btns.length; b++) {
+        const btn = btns[b];
+        if (btn.hasAttribute('data-insta-qol-share-synth')) continue;
+        if (!btn.querySelector('img')) continue;
+        const fk = getReactPropKey(btn, '__reactFiber$');
+        if (!fk) continue;
+        let isRecipientGrid = false;
+        for (let f = btn[fk], depth = 0; f && depth < 10; f = f.return, depth++) {
+          const nm = getFiberName(f);
+          if (nm.includes('IGDRecipientGridItem') || nm.includes('IGDRecipientThreadGridItem') || nm.includes('IGDRecipientUserGridItem')) {
+            isRecipientGrid = true;
+            break;
+          }
+        }
+        if (isRecipientGrid) {
+          if (!gridParent) gridParent = btn.parentElement;
+          if (btn.parentElement === gridParent) gridItems.push(btn);
+        }
+      }
+      if (gridParent && gridItems.length > 0) {
+        enhanceShareContainer(dialog, gridParent, 'grid', gridItems);
+      }
+    }
+  }
+
+  function installShareSheetFavorites() {
+    const onInputRescan = (ev) => {
+      if (ev.target instanceof HTMLInputElement && ev.target.closest('[role="dialog"]')) {
+        setTimeout(() => scanShareSheets(), 60);
+      }
+    };
+    const onClickRescan = (ev) => {
+      if (ev.target instanceof Element && ev.target.closest('[role="dialog"]')) {
+        setTimeout(() => scanShareSheets(), 60);
+      }
+    };
+    document.addEventListener('input', onInputRescan, true);
+    document.addEventListener('click', onClickRescan, true);
+    addCleanup(() => {
+      document.removeEventListener('input', onInputRescan, true);
+      document.removeEventListener('click', onClickRescan, true);
+      document.querySelectorAll('[data-insta-qol="share-pin-btn"], [data-insta-qol-share-synth="1"]').forEach((el) => el.remove());
+      document.querySelectorAll('[data-insta-qol-share-container]').forEach((el) => el.removeAttribute('data-insta-qol-share-container'));
+      document.querySelectorAll('[data-insta-qol-share-item]').forEach((el) => {
+        el.removeAttribute('data-insta-qol-share-item');
+        el.classList.remove('insta-qol-share-pinned');
+        el.style.order = '';
+      });
+    });
+  }
+
+  // ============================================================================
+  // 9. Unified DOM & Navigation Observer
   // ============================================================================
   let scanTimer = null;
   function scheduleScan() {
@@ -6277,11 +8007,46 @@
       scanPostAudio();
       scanChatModalUi();
       scanProfileAvatar();
+      scanShareSheets();
     }, 120);
   }
 
   function installObservers() {
-    const mo = new MutationObserver(scheduleScan);
+    const mo = new MutationObserver((mutations) => {
+      // Mount chat modal UI synchronously before first paint when a chat dialog opens so
+      // comments never flash open for a frame and the header/sidebar isolation apply on Frame 0!
+      let hasDialogMutation = document.documentElement.classList.contains('insta-qol-chat-opening');
+      if (!hasDialogMutation && !activeChatModalUi) {
+        for (let i = 0; i < mutations.length && !hasDialogMutation; i++) {
+          const added = mutations[i].addedNodes;
+          for (let j = 0; j < added.length; j++) {
+            const n = added[j];
+            if (!(n instanceof Element)) continue;
+            if (
+              n.getAttribute('role') === 'dialog' ||
+              n.tagName === 'ARTICLE' ||
+              n.querySelector?.('[role="dialog"] article')
+            ) {
+              hasDialogMutation = true;
+              break;
+            }
+          }
+        }
+      }
+      // Tear down synchronously in the exact microtask the chat dialog closes (before next paint!)
+      // so background layout never flashes a stale state or scrollbar during close.
+      const chatModalClosed = !!(
+        !isNavigatingChatMedia &&
+        (
+          (activeChatModalUi && !activeChatModalUi.dialog?.isConnected) ||
+          (document.documentElement.classList.contains('insta-qol-in-chat-modal') && !document.querySelector('[role="dialog"] article'))
+        )
+      );
+      if (hasDialogMutation || chatModalClosed) {
+        scanChatModalUi();
+      }
+      scheduleScan();
+    });
     mo.observe(document.body || document.documentElement, {
       childList: true,
       subtree: true,
@@ -6291,6 +8056,7 @@
     window.addEventListener('popstate', onUrlChange);
 
     // Track clicks on chat XMA cards (including floating mini-chat on any page) so we can keep the URL unchanged
+    // AND pre-arm Frame-0 comment collapse before React even mounts the dialog!
     const onCaptureXmaClick = (ev) => {
       const btn = ev.target instanceof Element ? ev.target.closest('div[role="button"]') : null;
       if (!btn) return;
@@ -6299,6 +8065,13 @@
       for (let f = btn[fk], d = 0; d < 26 && f; d++, f = f.return) {
         if (getFiberName(f).includes('IGDMessageListXMAPressable')) {
           lastChatXmaClickTs = performance.now();
+          modalSessionNavigated = false;
+          lastClickedXmaAnchor = {
+            el: btn,
+            top: btn.getBoundingClientRect().top,
+            ts: lastChatXmaClickTs,
+          };
+          markChatModalOpening();
           return;
         }
       }
@@ -6360,6 +8133,7 @@
   installDmScrollJumpFix();
   installMainReelsSmoothScroll();
   installProfilePicViewer();
+  installShareSheetFavorites();
   installObservers();
   scheduleScan();
 
